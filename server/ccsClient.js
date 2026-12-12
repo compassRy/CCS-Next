@@ -10,6 +10,7 @@ export const CCS_MESSAGE_FOLDER_URLS = {
   reply: `${CCS_ORIGIN}/CCS2/WebSite/Portal/Top/TP10003.aspx`,
 };
 export const CCS_NEW_INQUIRY_URL = `${CCS_ORIGIN}/CCS2/WebSite/Portal/Top/TP10122.aspx?mode=add`;
+export const CCS_CALENDAR_URL = `${CCS_ORIGIN}/CCS2/WebSite/Portal/Top/TP19001.aspx`;
 const FETCH_TIMEOUT_MS = 20_000;
 const MAX_DOWNLOAD_BYTES = 25 * 1024 * 1024;
 
@@ -92,6 +93,7 @@ export class CcsSessionClient {
     this.lastActiveAt = Date.now();
     this.lastSnapshots = [];
     this.lastParseSummary = null;
+    this.calendarState = null;
   }
 
   touch() {
@@ -571,6 +573,131 @@ export class CcsSessionClient {
     }
     this.touch();
     return parseCourseDetailPage(result.html, result.url);
+  }
+
+  async _submitCalendarButton(state, buttonName) {
+    if (!state?.formState) {
+      throw new Error('カレンダーの画面状態を取得できませんでした。');
+    }
+    const $ = cheerio.load(state.html);
+    const buttonId = buttonName.replace(/\$/g, '_');
+    const $btn = $(`#${buttonId}, [name="${buttonName}"], a[href*="${buttonName}"]`).first();
+    if (!$btn.length) {
+      throw new Error('指定された月への移動ボタンが見つかりません。');
+    }
+    const pb = parsePostbackCall($btn.attr('href') || $btn.attr('onclick') || '');
+    const isSubmitInput = !pb && $btn.is('input[type="submit"], button[type="submit"]');
+    const extraFields = isSubmitInput ? { [buttonName]: $btn.attr('value') || '' } : {};
+    const eventTarget = pb ? pb.eventTarget : isSubmitInput ? '' : buttonName;
+    const eventArgument = pb ? pb.eventArgument : '';
+    const stepResult = await this.submitFormAction(
+      state.formState,
+      eventTarget,
+      eventArgument,
+      state.pageUrl,
+      extraFields,
+      false
+    );
+    if (/LOGINCCS\.aspx/i.test(stepResult.url) && stepResult.html.includes('ctlLoginPassword')) {
+      this.authenticated = false;
+      throw new Error('CCSのセッションが期限切れになりました。再度ログインしてください。');
+    }
+    const parsed = parseCalendarPage(stepResult.html, stepResult.url);
+    return {
+      parsed,
+      state: {
+        ym: parsed.ym,
+        pageUrl: stepResult.url,
+        html: stepResult.html,
+        formState: extractFormState(stepResult.html, stepResult.url),
+      },
+    };
+  }
+
+  async fetchCalendar(targetYm = null) {
+    if (!this.authenticated) {
+      throw new Error('CCSにログインしていません。');
+    }
+    const normalizedYm = targetYm ? String(targetYm).trim() : null;
+    if (normalizedYm && !/^\d{6}$/.test(normalizedYm)) {
+      throw new Error('年月の形式が不正です（YYYYMM形式で指定してください）。');
+    }
+
+    let currentParsed = null;
+    if (!normalizedYm || !this.calendarState?.formState) {
+      const result = await this.fetchSubresource(CCS_CALENDAR_URL, {
+        headers: { Referer: this.lastPortalUrl || CCS_ORIGIN },
+      });
+      if (/LOGINCCS\.aspx/i.test(result.url) && result.html.includes('ctlLoginPassword')) {
+        this.authenticated = false;
+        throw new Error('CCSのセッションが期限切れになりました。再度ログインしてください。');
+      }
+      currentParsed = parseCalendarPage(result.html, result.url);
+      this.calendarState = {
+        ym: currentParsed.ym,
+        pageUrl: result.url,
+        html: result.html,
+        formState: extractFormState(result.html, result.url),
+      };
+    }
+
+    if (!normalizedYm || this.calendarState.ym === normalizedYm) {
+      if (!currentParsed) {
+        currentParsed = parseCalendarPage(this.calendarState.html, this.calendarState.pageUrl);
+      }
+      this.touch();
+      return currentParsed;
+    }
+
+    const curYear = Number(this.calendarState.ym.slice(0, 4));
+    const curMonth = Number(this.calendarState.ym.slice(4, 6));
+    const targetYear = Number(normalizedYm.slice(0, 4));
+    const targetMonth = Number(normalizedYm.slice(4, 6));
+    if (targetMonth < 1 || targetMonth > 12) {
+      throw new Error('月の指定が範囲外です。');
+    }
+
+    const diffMonths = (targetYear - curYear) * 12 + (targetMonth - curMonth);
+    if (Math.abs(diffMonths) > 12) {
+      throw new Error('前後12ヶ月を超える月は一度に移動できません。');
+    }
+
+    const buttonName =
+      diffMonths > 0 ? 'ctl00$ContentMain$ctlBtnNextMonth' : 'ctl00$ContentMain$ctlBtnLastMonth';
+
+    for (let step = 0; step < Math.abs(diffMonths); step++) {
+      let stepped;
+      try {
+        stepped = await this._submitCalendarButton(this.calendarState, buttonName);
+      } catch (err) {
+        // Re-seed from fresh GET once if ViewState went stale
+        if (step === 0) {
+          const fresh = await this.fetchSubresource(CCS_CALENDAR_URL, {
+            headers: { Referer: this.lastPortalUrl || CCS_ORIGIN },
+          });
+          if (/LOGINCCS\.aspx/i.test(fresh.url) && fresh.html.includes('ctlLoginPassword')) {
+            this.authenticated = false;
+            throw new Error('CCSのセッションが期限切れになりました。再度ログインしてください。');
+          }
+          const freshParsed = parseCalendarPage(fresh.html, fresh.url);
+          this.calendarState = {
+            ym: freshParsed.ym,
+            pageUrl: fresh.url,
+            html: fresh.html,
+            formState: extractFormState(fresh.html, fresh.url),
+          };
+          stepped = await this._submitCalendarButton(this.calendarState, buttonName);
+        } else {
+          throw err;
+        }
+      }
+      this.calendarState = stepped.state;
+      currentParsed = stepped.parsed;
+      if (currentParsed.ym === normalizedYm) break;
+    }
+
+    this.touch();
+    return currentParsed;
   }
 
   async downloadFile(targetUrl) {
@@ -2789,5 +2916,172 @@ export function parseCourseDetailPage(html, pageUrl) {
     themes,
     textbooks,
     staff,
+  };
+}
+
+export function parseCalendarPage(html, pageUrl = CCS_CALENDAR_URL) {
+  const $ = cheerio.load(html);
+  const $cells = $('#ctl00_ContentMain_ctlTbody td');
+  if ($cells.length === 0) {
+    throw new Error('CCSカレンダーのテーブルを取得できませんでした。');
+  }
+
+  const days = [];
+  let activeYear = null;
+  let activeMonth = null;
+
+  $cells.each((idx, tdEl) => {
+    const $td = $(tdEl);
+    const classStr = String($td.attr('class') || '');
+    const classTokens = new Set(classStr.split(/\s+/).filter(Boolean));
+    const isOtherMonth = classTokens.has('othermonth');
+    const isToday = classTokens.has('today');
+    const isSaturday = classTokens.has('sat');
+    const isSunday = classTokens.has('sun');
+    const isHoliday = classTokens.has('holiday');
+    const isBreak = classTokens.has('other');
+    const isExam = classTokens.has('test');
+
+    const rawHiddenDate = cleanText(
+      $td.find('input[type="hidden"]').first().attr('value') ||
+        $td.find('input[type="hidden"]').first().val() ||
+        ''
+    );
+
+    const pText = cleanText($td.find('p').first().text());
+    let dayNum = 0;
+    let dayLabel = '';
+    const pMatch = pText.match(/^(\d{1,2})(?:\s+(.*))?$/);
+    if (pMatch) {
+      dayNum = Number(pMatch[1]);
+      dayLabel = cleanText(pMatch[2] || '');
+    }
+
+    let dateIso = '';
+    if (/^\d{8}$/.test(rawHiddenDate)) {
+      const y = Number(rawHiddenDate.slice(0, 4));
+      const m = Number(rawHiddenDate.slice(4, 6));
+      const d = Number(rawHiddenDate.slice(6, 8));
+      dateIso = `${rawHiddenDate.slice(0, 4)}-${rawHiddenDate.slice(4, 6)}-${rawHiddenDate.slice(6, 8)}`;
+      dayNum = dayNum || d;
+      if (!isOtherMonth && activeYear === null) {
+        activeYear = y;
+        activeMonth = m;
+      }
+    }
+
+    const events = [];
+    $td.find('ul > li').each((evIdx, liEl) => {
+      const $li = $(liEl);
+      const liClass = String($li.attr('class') || '');
+      const rawTitle = cleanText($li.text());
+      if (!rawTitle) return;
+
+      const $a = $li.find('a').first();
+      const rawHref = $a.attr('href');
+      const url = tryResolveCcsHref(rawHref, pageUrl);
+      const postback = parsePostbackCall($a.attr('onclick') || rawHref || '') || null;
+
+      let kind = 'event';
+      let period = null;
+      let campus = null;
+      let title = rawTitle;
+
+      const lecMatch = liClass.match(/\blecture_(\d+)\b/);
+      if (lecMatch) {
+        kind = 'lecture';
+        period = Number(lecMatch[1]);
+      } else if (/\bclub\b/.test(liClass)) {
+        kind = 'club';
+      } else if (/\bevent\b/.test(liClass)) {
+        if (/チャペル|礼拝/.test(rawTitle)) {
+          kind = 'chapel';
+        } else {
+          kind = 'event';
+        }
+        const bracketMatch = rawTitle.match(/^【([^】]+)】\s*(.*)$/);
+        if (bracketMatch) {
+          campus = cleanText(bracketMatch[1]);
+          title = cleanText(bracketMatch[2]) || rawTitle;
+        }
+      }
+
+      let courseId = null;
+      if (url) {
+        const jugyouMatch = url.match(/[?&]jugyou_id=([^&#]+)/i);
+        if (jugyouMatch) {
+          courseId = decodeURIComponent(jugyouMatch[1]);
+        }
+      }
+
+      events.push({
+        id: `${dateIso || idx}-ev-${evIdx}`,
+        date: dateIso,
+        kind,
+        title,
+        rawTitle,
+        campus,
+        period,
+        url,
+        postback,
+        courseId,
+      });
+    });
+
+    days.push({
+      date: dateIso || `cell-${idx}`,
+      day: dayNum,
+      dayLabel,
+      isOtherMonth,
+      isToday,
+      isWeekend: isSaturday || isSunday,
+      isSaturday,
+      isSunday,
+      isHoliday,
+      isBreak,
+      isExam,
+      events,
+    });
+  });
+
+  if (activeYear === null || activeMonth === null) {
+    const mid = days.find((d) => /^\d{4}-\d{2}-\d{2}$/.test(d.date));
+    if (mid) {
+      activeYear = Number(mid.date.slice(0, 4));
+      activeMonth = Number(mid.date.slice(5, 7));
+    } else {
+      const now = new Date();
+      activeYear = now.getFullYear();
+      activeMonth = now.getMonth() + 1;
+    }
+  }
+
+  const ym = `${activeYear}${String(activeMonth).padStart(2, '0')}`;
+  const label = `${activeYear}年${activeMonth}月`;
+
+  let annualPdfUrl = null;
+  $('a[href*="calendar"], a[href*="calender"]').each((_, el) => {
+    if (annualPdfUrl) return;
+    const href = cleanText($(el).attr('href') || '');
+    if (/\.pdf(?:$|\?)/i.test(href)) {
+      if (/^https?:\/\/[a-z0-9.-]*ngu\.ac\.jp\//i.test(href)) {
+        annualPdfUrl = href;
+      } else {
+        annualPdfUrl = tryResolveCcsHref(href, pageUrl);
+      }
+    }
+  });
+
+  return {
+    sourceUrl: pageUrl,
+    ym,
+    year: activeYear,
+    month: activeMonth,
+    label,
+    hasPrev: $('#ctl00_ContentMain_ctlBtnLastMonth, [name="ctl00$ContentMain$ctlBtnLastMonth"]').length > 0,
+    hasNext: $('#ctl00_ContentMain_ctlBtnNextMonth, [name="ctl00$ContentMain$ctlBtnNextMonth"]').length > 0,
+    hasThisMonth: $('#ctl00_ContentMain_ctlBtnThisMonth, [name="ctl00$ContentMain$ctlBtnThisMonth"]').length > 0,
+    annualPdfUrl,
+    days,
   };
 }

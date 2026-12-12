@@ -1,6 +1,7 @@
 import { motion } from 'framer-motion';
 import {
   ArrowUpRight,
+  Calendar,
   ChevronRight,
   Clock,
   ExternalLink,
@@ -16,6 +17,7 @@ import { isRecentNotificationDate } from '../utils/dates';
 import type {
   AppTab,
   AssignmentItem,
+  CalendarMonthData,
   CcsMessageItem,
   ClassAlert,
   CourseItem,
@@ -30,12 +32,14 @@ interface HomeViewProps {
   todayKey: DayKey;
   recentMessageCount?: number;
   latestMessages?: CcsMessageItem[];
+  calendar?: CalendarMonthData | null;
   onSelectCourse: (course: CourseItem) => void;
   onSelectNotice: (notice: NoticeItem) => void;
   onSelectMessage?: (msg: CcsMessageItem) => void;
   onToggleAssignment: (id: string) => void;
   onToggleSurvey: (id: string) => void;
   onJumpTab: (tab: AppTab) => void;
+  onOpenCalendar?: () => void;
   onOpenLiveLink: (url?: string | null, postback?: { eventTarget: string; eventArgument: string } | null) => void;
 }
 
@@ -67,12 +71,14 @@ export function HomeView({
   todayKey,
   recentMessageCount = 0,
   latestMessages = [],
+  calendar = null,
   onSelectCourse,
   onSelectNotice,
   onSelectMessage,
   onToggleAssignment,
   onToggleSurvey,
   onJumpTab,
+  onOpenCalendar,
   onOpenLiveLink,
 }: HomeViewProps) {
   const now = new Date();
@@ -424,6 +430,107 @@ export function HomeView({
           </div>
         </motion.section>
       )}
+
+      {calendar && (() => {
+        const now = new Date();
+        const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+        const activeDays = calendar.days.filter((d) => !d.isOtherMonth);
+        const upcomingDays = activeDays.filter((d) => d.date >= todayIso);
+        const chapelSource = (upcomingDays.length > 0 ? upcomingDays : activeDays).flatMap((d) =>
+          d.events
+            .filter((ev) => ev.kind === 'chapel' || ev.kind === 'event')
+            .map((ev) => ({ day: d, event: ev }))
+        );
+        const holidaySource = (upcomingDays.length > 0 ? upcomingDays : activeDays).filter(
+          (d) => Boolean(d.dayLabel) || (!d.isWeekend && (d.isHoliday || d.isBreak || d.isExam))
+        );
+        const previewChapels = chapelSource.slice(0, 3);
+        const previewHolidays = holidaySource.slice(0, 3);
+        if (previewChapels.length === 0 && previewHolidays.length === 0) return null;
+
+        const fmtShort = (iso: string) => {
+          const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+          return m ? `${Number(m[2])}/${Number(m[3])}` : iso;
+        };
+
+        return (
+          <motion.section variants={fadeUp}>
+            <div className="section-header">
+              <span className="section-title">チャペル・休日予定</span>
+              <button type="button" className="section-link" onClick={onOpenCalendar}>
+                カレンダーへ <ChevronRight size={14} />
+              </button>
+            </div>
+            <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {previewChapels.map(({ day, event }) => (
+                <button
+                  key={event.id}
+                  type="button"
+                  onClick={onOpenCalendar}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    justifyContent: 'space-between',
+                    gap: 10,
+                    textAlign: 'left',
+                    padding: '4px 0',
+                  }}
+                >
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0, flex: 1 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <span className="tag tag-solid">{fmtShort(day.date)}</span>
+                      {event.campus ? <span className="tag">{event.campus}</span> : null}
+                    </div>
+                    <div style={{ fontSize: 13, fontWeight: 600, lineHeight: 1.4 }}>
+                      {event.title}
+                    </div>
+                  </div>
+                  <Calendar size={14} color="var(--ink-muted)" style={{ flexShrink: 0, marginTop: 4 }} />
+                </button>
+              ))}
+
+              {previewChapels.length > 0 && previewHolidays.length > 0 ? (
+                <div className="hairline" />
+              ) : null}
+
+              {previewHolidays.map((day) => {
+                const badge = day.isExam ? '試験' : day.isBreak ? '休暇' : day.isHoliday ? '休日' : '行事';
+                return (
+                  <button
+                    key={day.date}
+                    type="button"
+                    onClick={onOpenCalendar}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 10,
+                      textAlign: 'left',
+                      padding: '2px 0',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flex: 1 }}>
+                      <span className="tag">{fmtShort(day.date)}</span>
+                      <span
+                        style={{
+                          fontSize: 13,
+                          fontWeight: 600,
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {day.dayLabel || badge}
+                      </span>
+                    </div>
+                    <span className="tag">{badge}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </motion.section>
+        );
+      })()}
       </div>
 
       {/* Right Column: Assignments, Surveys, CCS Messages, Latest Notices */}

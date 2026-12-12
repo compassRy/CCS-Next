@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   CcsSessionClient,
   extractCoursesFromHtml,
+  parseCalendarPage,
   parseCourseDetailPage,
   parseMessageDetailPage,
   parseMessagesListPage,
@@ -857,4 +858,88 @@ test('parseCourseDetailPage extracts JP03001 header, attendance, tasks, material
   assert.equal(parsed.staff.name, '山田 太郎');
   assert.equal(parsed.staff.affiliation, '現代社会学部 · 教授');
   assert.equal(parsed.staff.bio, 'データ分析を担当します。\nよろしくお願いします。');
+});
+
+test('parseCalendarPage extracts chapel events, holidays, breaks, exams, and course links', () => {
+  const html = `
+    <form method="post" action="TP19001.aspx">
+      <a id="ctl00_ContentMain_ctlBtnLastMonth" href="javascript:__doPostBack('ctl00$ContentMain$ctlBtnLastMonth','')">＜</a>
+      <a id="ctl00_ContentMain_ctlBtnThisMonth" href="javascript:__doPostBack('ctl00$ContentMain$ctlBtnThisMonth','')">当月</a>
+      <a id="ctl00_ContentMain_ctlBtnNextMonth" href="javascript:__doPostBack('ctl00$ContentMain$ctlBtnNextMonth','')">＞</a>
+      <a href="https://www2.ngu.ac.jp/kyoumu/calender/2026calendar.pdf">年間カレンダー</a>
+      <table>
+        <tbody id="ctl00_ContentMain_ctlTbody">
+          <tr>
+            <td class="othermonth sun holiday">
+              <input type="hidden" value="20261129" />
+              <p>29</p>
+            </td>
+            <td class="today normal">
+              <input type="hidden" value="20261201" />
+              <p>1</p>
+              <ul>
+                <li class="event"><a href="" class="tdalink">【しろとりチャペル】チャペルアワー：テスト講演</a></li>
+                <li class="lecture_2"><a href="/CCS2/WebSite/Jugyou/JP03001.aspx?jugyou_id=C100">統計学</a></li>
+                <li class="club"><span>吹奏楽部</span></li>
+              </ul>
+            </td>
+            <td class="holiday">
+              <input type="hidden" value="20261225" />
+              <p>25 キリスト降誕祭</p>
+              <ul>
+                <li class="event"><a href="/CCS2/WebSite/Portal/Top/TP02001.aspx?id=5" class="tdalink">【瀬戸チャペル】大学クリスマス礼拝</a></li>
+              </ul>
+            </td>
+            <td class="other">
+              <input type="hidden" value="20261228" />
+              <p>28 冬季休暇開始</p>
+            </td>
+            <td class="test">
+              <input type="hidden" value="20261223" />
+              <p>23 試験予備日</p>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </form>
+  `;
+
+  const parsed = parseCalendarPage(html, 'https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Top/TP19001.aspx');
+  assert.equal(parsed.ym, '202612');
+  assert.equal(parsed.year, 2026);
+  assert.equal(parsed.month, 12);
+  assert.equal(parsed.label, '2026年12月');
+  assert.equal(parsed.hasPrev, true);
+  assert.equal(parsed.hasNext, true);
+  assert.equal(parsed.hasThisMonth, true);
+  assert.equal(parsed.annualPdfUrl, 'https://www2.ngu.ac.jp/kyoumu/calender/2026calendar.pdf');
+  assert.equal(parsed.days.length, 5);
+
+  const otherDay = parsed.days[0];
+  assert.equal(otherDay.isOtherMonth, true);
+  assert.equal(otherDay.date, '2026-11-29');
+
+  const today = parsed.days[1];
+  assert.equal(today.isToday, true);
+  assert.equal(today.isOtherMonth, false);
+  assert.equal(today.events.length, 3);
+  assert.equal(today.events[0].kind, 'chapel');
+  assert.equal(today.events[0].campus, 'しろとりチャペル');
+  assert.equal(today.events[0].title, 'チャペルアワー：テスト講演');
+  assert.equal(today.events[0].url, null);
+  assert.equal(today.events[1].kind, 'lecture');
+  assert.equal(today.events[1].period, 2);
+  assert.equal(today.events[1].courseId, 'C100');
+  assert.equal(today.events[2].kind, 'club');
+
+  const xmas = parsed.days[2];
+  assert.equal(xmas.isHoliday, true);
+  assert.equal(xmas.dayLabel, 'キリスト降誕祭');
+  assert.equal(xmas.events[0].campus, '瀬戸チャペル');
+  assert.equal(xmas.events[0].url, 'https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Top/TP02001.aspx?id=5');
+
+  assert.equal(parsed.days[3].isBreak, true);
+  assert.equal(parsed.days[3].dayLabel, '冬季休暇開始');
+  assert.equal(parsed.days[4].isExam, true);
+  assert.equal(parsed.days[4].dayLabel, '試験予備日');
 });

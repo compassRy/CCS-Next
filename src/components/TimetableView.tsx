@@ -1,8 +1,16 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Calendar, ChevronRight, Copy, Grid3X3, List, MapPin, User, ExternalLink } from 'lucide-react';
 import { DAY_META, PERIOD_TIMES } from '../data/scheduleMeta';
-import type { CourseItem, DayKey, MenuLinkItem, PortalPayload } from '../types';
+import { CalendarView } from './CalendarView';
+import type {
+  CalendarEventItem,
+  CalendarMonthData,
+  CourseItem,
+  DayKey,
+  MenuLinkItem,
+  PortalPayload,
+} from '../types';
 
 interface TimetableViewProps {
   portal: PortalPayload;
@@ -10,6 +18,14 @@ interface TimetableViewProps {
   onSelectCourse: (course: CourseItem) => void;
   onOpenLiveLink: (url?: string | null, postback?: { eventTarget: string; eventArgument: string } | null) => void;
   onCopyDiagnostics?: () => void;
+  calendar?: CalendarMonthData | null;
+  calendarLoading?: boolean;
+  calendarError?: string | null;
+  calendarYm?: string;
+  onChangeCalendarMonth?: (ym?: string) => void;
+  onOpenCalendarEvent?: (event: CalendarEventItem) => void;
+  modeOverride?: 'day' | 'week' | 'calendar' | null;
+  onModeChange?: (mode: 'day' | 'week' | 'calendar') => void;
 }
 
 export function TimetableView({
@@ -18,13 +34,26 @@ export function TimetableView({
   onSelectCourse,
   onOpenLiveLink,
   onCopyDiagnostics,
+  calendar = null,
+  calendarLoading = false,
+  calendarError = null,
+  calendarYm = '',
+  onChangeCalendarMonth,
+  onOpenCalendarEvent,
+  modeOverride = null,
+  onModeChange,
 }: TimetableViewProps) {
   const days = DAY_META;
   const periods: (1 | 2 | 3 | 4 | 5 | 6)[] = [1, 2, 3, 4, 5, 6];
 
-  const [viewMode, setViewMode] = useState<'day' | 'week'>(() =>
-    typeof window !== 'undefined' && window.innerWidth >= 768 ? 'week' : 'day'
+  const [viewMode, setViewMode] = useState<'day' | 'week' | 'calendar'>(() =>
+    modeOverride || (typeof window !== 'undefined' && window.innerWidth >= 768 ? 'week' : 'day')
   );
+  useEffect(() => {
+    if (modeOverride) {
+      setViewMode(modeOverride);
+    }
+  }, [modeOverride]);
   const [selectedDay, setSelectedDay] = useState<DayKey>(initialDay);
 
   const dayCourses = portal.courses
@@ -60,6 +89,7 @@ export function TimetableView({
             [
               { id: 'day', label: '日別', icon: List },
               { id: 'week', label: '週間', icon: Grid3X3 },
+              { id: 'calendar', label: 'カレンダー', icon: Calendar },
             ] as const
           ).map((tab) => {
             const Icon = tab.icon;
@@ -68,7 +98,10 @@ export function TimetableView({
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setViewMode(tab.id)}
+                onClick={() => {
+                  setViewMode(tab.id);
+                  onModeChange?.(tab.id);
+                }}
                 className={`segmented-btn ${active ? 'active' : ''}`}
                 style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
               >
@@ -87,8 +120,17 @@ export function TimetableView({
         </div>
       </div>
 
-      {/* Live Mode helper if no structured courses parsed */}
-      {portal.courses.length === 0 ? (
+      {/* Calendar View or Live Mode helper / Timetable */}
+      {viewMode === 'calendar' ? (
+        <CalendarView
+          calendar={calendar}
+          loading={calendarLoading}
+          error={calendarError}
+          activeYm={calendarYm}
+          onChangeMonth={(ym) => onChangeCalendarMonth?.(ym)}
+          onOpenEvent={(ev) => onOpenCalendarEvent?.(ev)}
+        />
+      ) : portal.courses.length === 0 ? (
         <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Calendar size={17} />

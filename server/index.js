@@ -323,6 +323,31 @@ app.get('/api/courses/detail', async (req, res) => {
   }
 });
 
+app.get('/api/calendar', async (req, res) => {
+  const found = getSession(req);
+  if (!found) {
+    return res.status(401).json({ error: 'セッションが見つかりません。再ログインしてください。' });
+  }
+
+  const rawYm = typeof req.query?.ym === 'string' ? req.query.ym.trim() : '';
+  if (rawYm && !/^\d{6}$/.test(rawYm)) {
+    return res.status(400).json({ error: '年月はYYYYMM形式で指定してください。' });
+  }
+
+  try {
+    const calendar = await found.client.fetchCalendar(rawYm || null);
+    return res.json({ calendar });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'カレンダーの取得に失敗しました。';
+    if (!found.client.authenticated) {
+      sessions.delete(found.sid);
+      clearSessionCookie(req, res);
+      return res.status(401).json({ error: message });
+    }
+    return res.status(502).json({ error: message });
+  }
+});
+
 // Authenticated file proxy for CCS attachments on ccs2.ngu.ac.jp
 app.get('/api/portal/download', async (req, res) => {
   const found = getSession(req);

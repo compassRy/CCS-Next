@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { isDirectCcsSubmissionUrl } from './utils/ccsLinks';
 import { isRecentNotificationDate } from './utils/dates';
+import { PERIOD_TIMES } from './data/scheduleMeta';
 import { LoginScreen } from './components/LoginScreen';
 import { HomeView } from './components/HomeView';
 import { TimetableView } from './components/TimetableView';
@@ -32,6 +33,8 @@ import {
 } from './components/DetailSheets';
 import type {
   AppTab,
+  CalendarEventItem,
+  CalendarMonthData,
   CcsMessageDetail,
   CcsMessageItem,
   CcsMessageListData,
@@ -122,6 +125,16 @@ export function App() {
   const [courseDetailLoading, setCourseDetailLoading] = useState(false);
   const [courseDetailError, setCourseDetailError] = useState<string | null>(null);
   const [selectedNotice, setSelectedNotice] = useState<NoticeItem | null>(null);
+
+  // Calendar state
+  const [calendarCache, setCalendarCache] = useState<Record<string, CalendarMonthData>>({});
+  const [calendarYm, setCalendarYm] = useState<string>(() => {
+    const now = new Date();
+    return `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}`;
+  });
+  const [calendarLoading, setCalendarLoading] = useState(false);
+  const [calendarError, setCalendarError] = useState<string | null>(null);
+  const [timetableModeOverride, setTimetableModeOverride] = useState<'day' | 'week' | 'calendar' | null>(null);
 
   // Live CCS2 Reader sheet state
   const [readerOpen, setReaderOpen] = useState(false);
@@ -300,6 +313,93 @@ export function App() {
     }
   }, [portal?.mode, activeTab, messageFolder, messagePage]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const loadCalendar = useCallback(
+    async (ym?: string, options: { force?: boolean; silent?: boolean } = {}) => {
+      if (!portal || portal.mode !== 'live') return;
+      const targetYm = ym?.trim() || '';
+      if (targetYm) {
+        setCalendarYm(targetYm);
+      }
+      if (!options.force && targetYm && calendarCache[targetYm]) {
+        return;
+      }
+      if (!options.silent) {
+        setCalendarLoading(true);
+        setCalendarError(null);
+      }
+      try {
+        const query = targetYm ? `?ym=${encodeURIComponent(targetYm)}` : '';
+        const res = await fetch(`/api/calendar${query}`);
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.calendar) {
+          throw new Error(data.error || 'カレンダーの取得に失敗しました。');
+        }
+        const cal = data.calendar as CalendarMonthData;
+        setCalendarYm(cal.ym);
+        setCalendarCache((prev) => ({ ...prev, [cal.ym]: cal }));
+      } catch (err) {
+        if (!options.silent) {
+          setCalendarError(err instanceof Error ? err.message : 'カレンダーの読み込みに失敗しました。');
+        }
+      } finally {
+        if (!options.silent) {
+          setCalendarLoading(false);
+        }
+      }
+    },
+    [portal, calendarCache]
+  );
+
+  useEffect(() => {
+    if (portal?.mode === 'live') {
+      void loadCalendar(undefined, { silent: true });
+    }
+  }, [portal?.mode, portal?.fetchedAt]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const handleOpenCalendarEvent = useCallback(
+    (ev: CalendarEventItem) => {
+      if (ev.courseId) {
+        const matched = portal?.courses.find((c) => c.url && c.url.includes(ev.courseId!));
+        if (matched) {
+          handleOpenCourse(matched);
+          return;
+        }
+        const period = ((ev.period && ev.period >= 1 && ev.period <= 6 ? ev.period : 1) as CourseItem['period']);
+        const time = PERIOD_TIMES[period];
+        const dateMatch = ev.date.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+        const weekdayKeys: DayKey[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+        const dayKey: DayKey = dateMatch
+          ? weekdayKeys[new Date(Number(dateMatch[1]), Number(dateMatch[2]) - 1, Number(dateMatch[3])).getDay()]
+          : 'mon';
+        handleOpenCourse({
+          id: ev.courseId,
+          day: dayKey,
+          period,
+          startTime: time.start,
+          endTime: time.end,
+          title: ev.title,
+          code: ev.courseId,
+          instructor: '',
+          campus: '',
+          room: '',
+          credits: 0,
+          attendanceRate: 100,
+          attendedCount: 0,
+          totalSessions: 0,
+          status: 'normal',
+          syllabusSummary: '',
+          materials: [],
+          url: ev.url || undefined,
+        });
+        return;
+      }
+      if (ev.url || ev.postback) {
+        void handleOpenLiveLink(ev.url, ev.postback);
+      }
+    },
+    [portal?.courses] // eslint-disable-line react-hooks/exhaustive-deps
+  );
+
   const loadCourseDetail = useCallback(
     async (course: CourseItem, force = false) => {
       if (!portal || portal.mode !== 'live' || !course.url) return;
@@ -349,6 +449,8 @@ export function App() {
     }
     setActiveCourse(null);
     setCourseDetailCache({});
+    setCalendarCache({});
+    setCalendarError(null);
     setMessagesCache({});
     setMessageFolder('all');
     setMessagePage(1);
@@ -365,6 +467,8 @@ export function App() {
     setSelectedNotice(null);
     setReaderOpen(false);
     setReaderHistory([]);
+    setCalendarCache({});
+    setCalendarError(null);
     setMessagesCache({});
     setMessageDetailOpen(false);
     setSelectedMessagePreview(null);
@@ -383,6 +487,8 @@ export function App() {
       }
       setPortal(normalizeLivePayload(data.portal));
       setCourseDetailCache({});
+      setCalendarCache({});
+      void loadCalendar(calendarYm, { force: true, silent: true });
       if (activeCourse?.url) {
         void loadCourseDetail(activeCourse, true);
       }
@@ -571,6 +677,12 @@ export function App() {
 
   const handleOpenMenuLink = (item: MenuLinkItem) => {
     const targetUrl = item.url || '';
+    if (/TP19001\.aspx/i.test(targetUrl) || /カレンダー|スケジュール|行事/i.test(item.label)) {
+      setTimetableModeOverride('calendar');
+      setActiveTab('timetable');
+      void loadCalendar(calendarYm);
+      return;
+    }
     if (/TP10001\.aspx|TP10002\.aspx|TP10003\.aspx/i.test(targetUrl) || /^(?:連絡BOX|CCSメッセージ|メッセージ)$/.test(item.label)) {
       if (/TP10002\.aspx/i.test(targetUrl)) setMessageFolder('soudan');
       else if (/TP10003\.aspx/i.test(targetUrl)) setMessageFolder('reply');
@@ -951,12 +1063,22 @@ export function App() {
                             todayKey={todayKey}
                             recentMessageCount={recentMessageCount}
                             latestMessages={latestMessages}
+                            calendar={(() => {
+                              const d = new Date();
+                              const curYm = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}`;
+                              return calendarCache[curYm] || calendarCache[calendarYm] || Object.values(calendarCache)[0] || null;
+                            })()}
                             onSelectCourse={handleOpenCourse}
                             onSelectNotice={handleSelectNotice}
                             onSelectMessage={handleSelectMessage}
                             onToggleAssignment={handleToggleAssignment}
                             onToggleSurvey={handleToggleSurvey}
                             onJumpTab={setActiveTab}
+                            onOpenCalendar={() => {
+                              setTimetableModeOverride('calendar');
+                              setActiveTab('timetable');
+                              void loadCalendar(calendarYm);
+                            }}
                             onOpenLiveLink={handleOpenLiveLink}
                           />
                         </motion.div>
@@ -974,6 +1096,19 @@ export function App() {
                             onSelectCourse={handleOpenCourse}
                             onOpenLiveLink={handleOpenLiveLink}
                             onCopyDiagnostics={handleCopyDiagnostics}
+                            calendar={calendarCache[calendarYm] || null}
+                            calendarLoading={calendarLoading}
+                            calendarError={calendarError}
+                            calendarYm={calendarYm}
+                            onChangeCalendarMonth={(ym) => void loadCalendar(ym)}
+                            onOpenCalendarEvent={handleOpenCalendarEvent}
+                            modeOverride={timetableModeOverride}
+                            onModeChange={(mode) => {
+                              setTimetableModeOverride(mode);
+                              if (mode === 'calendar') {
+                                void loadCalendar(calendarYm);
+                              }
+                            }}
                           />
                         </motion.div>
                       ) : activeTab === 'messages' ? (

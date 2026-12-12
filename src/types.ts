@@ -292,3 +292,46 @@ export interface CourseDetailData {
   textbooks: CourseTextbookItem[];
   staff: CourseStaffInfo | null;
 }
+
+export type CalendarEventKind = 'chapel' | 'event' | 'lecture' | 'club';
+
+export interface CalendarEventItem {
+  id: string;
+  date: string;
+  kind: CalendarEventKind;
+  title: string;
+  rawTitle: string;
+  campus: string | null;
+  period: number | null;
+  url: string | null;
+  postback: PostbackAction | null;
+  courseId: string | null;
+}
+
+export interface CalendarDayItem {
+  date: string;
+  day: number;
+  dayLabel: string;
+  isOtherMonth: boolean;
+  isToday: boolean;
+  isWeekend: boolean;
+  isSaturday: boolean;
+  isSunday: boolean;
+  isHoliday: boolean;
+  isBreak: boolean;
+  isExam: boolean;
+  events: CalendarEventItem[];
+}
+
+export interface CalendarMonthData {
+  sourceUrl: string;
+  ym: string;
+  year: number;
+  month: number;
+  label: string;
+  hasPrev: boolean;
+  hasNext: boolean;
+  hasThisMonth: boolean;
+  annualPdfUrl: string | null;
+  days: CalendarDayItem[];
+}
