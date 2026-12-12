@@ -83,11 +83,7 @@ export function LoginScreen({
       className="dot-surface"
     >
       {/* Top Bar */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', maxWidth: 960, margin: '0 auto' }}>
-        <span className="mono" style={{ fontSize: 11, letterSpacing: '0.1em', color: 'var(--ink-secondary)' }}>
-          CCS
-        </span>
-
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', width: '100%', maxWidth: 960, margin: '0 auto' }}>
         <motion.button
           whileTap={{ scale: 0.9 }}
           onClick={onToggleTheme}
