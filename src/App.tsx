@@ -5,6 +5,7 @@ import {
   CalendarDays,
   Home,
   LayoutGrid,
+  LogOut,
   Mail,
   MessageSquarePlus,
   Moon,
@@ -133,6 +134,18 @@ export function App() {
   const [readerLoading, setReaderLoading] = useState(false);
   const [readerHistory, setReaderHistory] = useState<CleanDocument[]>([]);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [isDesktop, setIsDesktop] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(min-width: 1024px)').matches : false
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const onChange = (e: MediaQueryListEvent) => setIsDesktop(e.matches);
+    setIsDesktop(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
 
   // CCS Messages state
   const [messageFolder, setMessageFolder] = useState<MessageFolder>('all');
@@ -371,8 +384,8 @@ export function App() {
   }, []);
 
   const fetchMessageDetailByUrl = useCallback(
-    async (url: string, previewMsg?: CcsMessageItem) => {
-      setMessageDetailOpen(true);
+    async (url: string, previewMsg?: CcsMessageItem, openSheet = true) => {
+      setMessageDetailOpen(openSheet);
       setMessageDetailLoading(true);
       setMessageDetailError(null);
       setMessageDetail(null);
@@ -396,9 +409,10 @@ export function App() {
   );
 
   const handleSelectMessage = (msg: CcsMessageItem) => {
+    const inlineOnDesktop = isDesktop && activeTab === 'messages';
     setSelectedMessagePreview(msg);
     if (!portal || portal.mode !== 'live') {
-      setMessageDetailOpen(true);
+      setMessageDetailOpen(!inlineOnDesktop);
       setMessageDetailLoading(false);
       setMessageDetailError(null);
       setMessageDetail(
@@ -427,7 +441,7 @@ export function App() {
       showToast('このメッセージのURLが取得できませんでした');
       return;
     }
-    void fetchMessageDetailByUrl(msg.url, msg);
+    void fetchMessageDetailByUrl(msg.url, msg, !inlineOnDesktop);
   };
 
   const handleSelectNotice = (notice: NoticeItem) => {
@@ -647,228 +661,327 @@ export function App() {
             />
           ) : (
             <>
-              {/* Sticky Glassmorphic Top Header */}
-              <header className="top-header">
-                <div className="brand-mark">
-                  <div className="brand-cube">V.</div>
-                  <div className="brand-titles">
-                    <span className="brand-name">Vibe CCS</span>
+              {/* Desktop Left Sidebar (>= 1024px) */}
+              <aside className="desktop-sidebar" aria-label="サイドナビゲーション">
+                <div>
+                  <div className="brand-mark" style={{ padding: '4px 6px' }}>
+                    <div className="brand-cube">V.</div>
+                    <div className="brand-titles">
+                      <span className="brand-name">Vibe CCS</span>
+                    </div>
                   </div>
+
+                  <nav className="sidebar-nav">
+                    {navTabs.map((tab) => {
+                      const Icon = tab.icon;
+                      const active = activeTab === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setActiveTab(tab.id)}
+                          className={`sidebar-nav-item ${active ? 'active' : ''}`}
+                        >
+                          {active && (
+                            <motion.span
+                              layoutId="desktop-nav-pill"
+                              className="sidebar-nav-pill"
+                              transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                            />
+                          )}
+                          <Icon size={18} strokeWidth={active ? 2.2 : 1.8} />
+                          <span>{tab.label}</span>
+                          {typeof tab.badgeCount === 'number' && tab.badgeCount > 0 ? (
+                            <span className="sidebar-badge">
+                              {tab.badgeCount > 99 ? '99+' : tab.badgeCount}
+                            </span>
+                          ) : (
+                            tab.hasBadge && <span className="sidebar-dot" />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </nav>
                 </div>
 
-                <div className="header-actions">
-                  {portal.mode === 'demo' && (
-                    <span className="mode-pill">
-                      DEMO
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div className="card" style={{ padding: '12px 14px', background: 'var(--surface)' }}>
+                    <div style={{ fontSize: 13, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {portal.profile.name}
+                    </div>
+                    <div className="mono" style={{ fontSize: 10.5, color: 'var(--ink-muted)', marginTop: 2 }}>
+                      {portal.profile.loginId}
+                      {portal.profile.year ? ` · ${portal.profile.year}` : ''}
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="btn-secondary"
+                    style={{ height: 40, borderRadius: 12, fontSize: 12 }}
+                  >
+                    <LogOut size={14} />
+                    <span>{portal.mode === 'demo' ? 'デモを終了' : 'ログアウト'}</span>
+                  </button>
+                </div>
+              </aside>
+
+              {/* Main Workspace Column */}
+              <div className="app-main-col">
+                {/* Sticky Glassmorphic Top Header */}
+                <header className="top-header">
+                  <div className="brand-mark top-header-brand">
+                    <div className="brand-cube">V.</div>
+                    <div className="brand-titles">
+                      <span className="brand-name">Vibe CCS</span>
+                    </div>
+                  </div>
+
+                  <div className="top-header-context">
+                    <span style={{ fontSize: 14, fontWeight: 700 }}>
+                      {navTabs.find((t) => t.id === activeTab)?.label || 'Vibe CCS'}
                     </span>
-                  )}
+                    {portal.profile.year && (
+                      <span className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
+                        {portal.profile.year}
+                      </span>
+                    )}
+                  </div>
 
-                  <motion.button
-                    type="button"
-                    whileTap={{ scale: 0.9 }}
-                    onClick={() => setFeedbackOpen(true)}
-                    className="icon-btn"
-                    aria-label="改善案を送る"
-                  >
-                    <MessageSquarePlus size={15} />
-                  </motion.button>
+                  <div className="header-actions">
+                    {portal.mode === 'demo' && (
+                      <span className="mode-pill">
+                        DEMO
+                      </span>
+                    )}
 
-                  <motion.button
-                    type="button"
-                    whileTap={{ scale: 0.9 }}
-                    onClick={handleRefresh}
-                    className="icon-btn"
-                    aria-label="最新情報に更新"
-                  >
-                    <RefreshCw size={15} className={refreshing ? 'spin' : ''} />
-                  </motion.button>
-
-                  <motion.button
-                    type="button"
-                    whileTap={{ scale: 0.9 }}
-                    onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
-                    className="icon-btn"
-                    aria-label="テーマ切替"
-                  >
-                    <AnimatePresence mode="wait" initial={false}>
-                      <motion.span
-                        key={theme}
-                        initial={{ rotate: -65, opacity: 0, scale: 0.6 }}
-                        animate={{ rotate: 0, opacity: 1, scale: 1 }}
-                        exit={{ rotate: 65, opacity: 0, scale: 0.6 }}
-                        transition={{ duration: 0.2 }}
-                        style={{ display: 'grid', placeItems: 'center' }}
-                      >
-                        {theme === 'light' ? <Moon size={15} /> : <Sun size={15} />}
-                      </motion.span>
-                    </AnimatePresence>
-                  </motion.button>
-                </div>
-              </header>
-
-              {/* Main View Area */}
-              <main className="app-content">
-                <AnimatePresence mode="wait">
-                  {activeTab === 'home' && (
-                    <motion.div
-                      key="tab-home"
-                      initial={{ opacity: 0, y: 10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -8 }}
-                      transition={{ duration: 0.2 }}
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.9 }}
+                      onClick={() => setFeedbackOpen(true)}
+                      className="icon-btn"
+                      aria-label="改善案を送る"
                     >
-                      <HomeView
-                        portal={portal}
-                        todayKey={todayKey}
-                        messageUnreadCount={messageUnreadCount}
-                        latestMessages={latestMessages}
-                        onSelectCourse={setSelectedCourse}
-                        onSelectNotice={handleSelectNotice}
-                        onSelectMessage={handleSelectMessage}
-                        onToggleAssignment={handleToggleAssignment}
-                        onToggleSurvey={handleToggleSurvey}
-                        onJumpTab={setActiveTab}
-                        onOpenLiveLink={handleOpenLiveLink}
-                      />
-                    </motion.div>
-                  )}
+                      <MessageSquarePlus size={15} />
+                    </motion.button>
 
-                  {activeTab === 'timetable' && (
-                    <motion.div
-                      key="tab-timetable"
-                      initial={{ opacity: 0, y: 10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -8 }}
-                      transition={{ duration: 0.2 }}
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.9 }}
+                      onClick={handleRefresh}
+                      className="icon-btn"
+                      aria-label="最新情報に更新"
                     >
-                      <TimetableView
-                        portal={portal}
-                        initialDay={todayKey}
-                        onSelectCourse={setSelectedCourse}
-                        onOpenLiveLink={handleOpenLiveLink}
-                        onCopyDiagnostics={handleCopyDiagnostics}
-                      />
-                    </motion.div>
-                  )}
+                      <RefreshCw size={15} className={refreshing ? 'spin' : ''} />
+                    </motion.button>
 
-                  {activeTab === 'messages' && (
-                    <motion.div
-                      key="tab-messages"
-                      initial={{ opacity: 0, y: 10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -8 }}
-                      transition={{ duration: 0.2 }}
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.9 }}
+                      onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
+                      className="icon-btn"
+                      aria-label="テーマ切替"
                     >
-                      <MessagesView
-                        folder={messageFolder}
-                        page={messagePage}
-                        data={activeMessagesData}
-                        loading={messagesLoading}
-                        error={messagesError}
-                        isLive={portal.mode === 'live'}
-                        onChangeFolder={(nextFolder) => {
-                          setMessageFolder(nextFolder);
-                          setMessagePage(1);
-                          setMessagesError(null);
-                        }}
-                        onChangePage={(nextPage) => {
-                          setMessagePage(nextPage);
-                          setMessagesError(null);
-                        }}
-                        onRefresh={() => {
-                          if (portal.mode === 'live') {
-                            void loadMessages(messageFolder, messagePage, { force: true });
-                          } else {
-                            showToast('最新状態です（デモモード）');
-                          }
-                        }}
-                        onSelectMessage={handleSelectMessage}
-                      />
-                    </motion.div>
-                  )}
+                      <AnimatePresence mode="wait" initial={false}>
+                        <motion.span
+                          key={theme}
+                          initial={{ rotate: -65, opacity: 0, scale: 0.6 }}
+                          animate={{ rotate: 0, opacity: 1, scale: 1 }}
+                          exit={{ rotate: 65, opacity: 0, scale: 0.6 }}
+                          transition={{ duration: 0.2 }}
+                          style={{ display: 'grid', placeItems: 'center' }}
+                        >
+                          {theme === 'light' ? <Moon size={15} /> : <Sun size={15} />}
+                        </motion.span>
+                      </AnimatePresence>
+                    </motion.button>
+                  </div>
+                </header>
 
-                  {activeTab === 'notices' && (
-                    <motion.div
-                      key="tab-notices"
-                      initial={{ opacity: 0, y: 10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -8 }}
-                      transition={{ duration: 0.2 }}
-                    >
-                      <NoticesView
-                        notices={portal.notices}
-                        onSelectNotice={handleSelectNotice}
-                        onMarkAllRead={handleMarkAllRead}
-                      />
-                    </motion.div>
-                  )}
-
-                  {activeTab === 'portal' && (
-                    <motion.div
-                      key="tab-portal"
-                      initial={{ opacity: 0, y: 10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -8 }}
-                      transition={{ duration: 0.2 }}
-                    >
-                      <PortalView
-                        portal={portal}
-                        theme={theme}
-                        reducedMotion={reducedMotion}
-                        onToggleTheme={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
-                        onToggleMotion={() => setReducedMotion((v) => !v)}
-                        onOpenMenuLink={handleOpenMenuLink}
-                        onOpenCurrentLiveDoc={() => {
-                          if (portal.cleanDocument) {
-                            setReaderHistory([portal.cleanDocument]);
-                            setReaderOpen(true);
-                          }
-                        }}
-                        onCopyDiagnostics={handleCopyDiagnostics}
-                        onOpenFeedback={() => setFeedbackOpen(true)}
-                        onLogout={handleLogout}
-                      />
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </main>
-
-              {/* Floating Pill Bottom Navigation */}
-              <div className="bottom-nav-wrap">
-                <nav className="bottom-nav" aria-label="メインナビゲーション">
-                  {navTabs.map((tab) => {
-                    const Icon = tab.icon;
-                    const active = activeTab === tab.id;
-                    return (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        onClick={() => setActiveTab(tab.id)}
-                        className={`nav-item ${active ? 'active' : ''}`}
-                      >
-                        {active && (
-                          <motion.span
-                            layoutId="bottom-nav-pill"
-                            className="nav-active-pill"
-                            transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                {/* Main View Area */}
+                <main className="app-content">
+                  <div className="app-content-inner">
+                    <AnimatePresence mode="wait">
+                      {activeTab === 'home' && (
+                        <motion.div
+                          key="tab-home"
+                          initial={{ opacity: 0, y: 10 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -8 }}
+                          transition={{ duration: 0.2 }}
+                        >
+                          <HomeView
+                            portal={portal}
+                            todayKey={todayKey}
+                            messageUnreadCount={messageUnreadCount}
+                            latestMessages={latestMessages}
+                            onSelectCourse={setSelectedCourse}
+                            onSelectNotice={handleSelectNotice}
+                            onSelectMessage={handleSelectMessage}
+                            onToggleAssignment={handleToggleAssignment}
+                            onToggleSurvey={handleToggleSurvey}
+                            onJumpTab={setActiveTab}
+                            onOpenLiveLink={handleOpenLiveLink}
                           />
-                        )}
-                        <Icon size={18} strokeWidth={active ? 2.2 : 1.8} />
-                        <span className="nav-label">{tab.label}</span>
-                        {typeof tab.badgeCount === 'number' && tab.badgeCount > 0 ? (
-                          <span className="nav-badge-count">
-                            {tab.badgeCount > 99 ? '99+' : tab.badgeCount}
-                          </span>
-                        ) : (
-                          tab.hasBadge && <span className="nav-badge" />
-                        )}
-                      </button>
-                    );
-                  })}
-                </nav>
+                        </motion.div>
+                      )}
+
+                      {activeTab === 'timetable' && (
+                        <motion.div
+                          key="tab-timetable"
+                          initial={{ opacity: 0, y: 10 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -8 }}
+                          transition={{ duration: 0.2 }}
+                        >
+                          <TimetableView
+                            portal={portal}
+                            initialDay={todayKey}
+                            onSelectCourse={setSelectedCourse}
+                            onOpenLiveLink={handleOpenLiveLink}
+                            onCopyDiagnostics={handleCopyDiagnostics}
+                          />
+                        </motion.div>
+                      )}
+
+                      {activeTab === 'messages' && (
+                        <motion.div
+                          key="tab-messages"
+                          initial={{ opacity: 0, y: 10 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -8 }}
+                          transition={{ duration: 0.2 }}
+                        >
+                          <MessagesView
+                            folder={messageFolder}
+                            page={messagePage}
+                            data={activeMessagesData}
+                            loading={messagesLoading}
+                            error={messagesError}
+                            isLive={portal.mode === 'live'}
+                            onChangeFolder={(nextFolder) => {
+                              setMessageFolder(nextFolder);
+                              setMessagePage(1);
+                              setMessagesError(null);
+                            }}
+                            onChangePage={(nextPage) => {
+                              setMessagePage(nextPage);
+                              setMessagesError(null);
+                            }}
+                            onRefresh={() => {
+                              if (portal.mode === 'live') {
+                                void loadMessages(messageFolder, messagePage, { force: true });
+                              } else {
+                                showToast('最新状態です（デモモード）');
+                              }
+                            }}
+                            onSelectMessage={handleSelectMessage}
+                            selectedMessageId={selectedMessagePreview?.id || null}
+                            detailLoading={messageDetailLoading}
+                            detail={messageDetail}
+                            detailPreview={selectedMessagePreview}
+                            detailError={messageDetailError}
+                            onCloseDetail={() => setMessageDetailOpen(false)}
+                            onRetryDetail={() => {
+                              if (selectedMessagePreview?.url) {
+                                void fetchMessageDetailByUrl(
+                                  selectedMessagePreview.url,
+                                  selectedMessagePreview,
+                                  !(isDesktop && activeTab === 'messages')
+                                );
+                              }
+                            }}
+                            onNotify={showToast}
+                            onOpenLiveLink={handleOpenLiveLink}
+                          />
+                        </motion.div>
+                      )}
+
+                      {activeTab === 'notices' && (
+                        <motion.div
+                          key="tab-notices"
+                          initial={{ opacity: 0, y: 10 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -8 }}
+                          transition={{ duration: 0.2 }}
+                        >
+                          <NoticesView
+                            notices={portal.notices}
+                            onSelectNotice={handleSelectNotice}
+                            onMarkAllRead={handleMarkAllRead}
+                          />
+                        </motion.div>
+                      )}
+
+                      {activeTab === 'portal' && (
+                        <motion.div
+                          key="tab-portal"
+                          initial={{ opacity: 0, y: 10 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -8 }}
+                          transition={{ duration: 0.2 }}
+                        >
+                          <PortalView
+                            portal={portal}
+                            theme={theme}
+                            reducedMotion={reducedMotion}
+                            onToggleTheme={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
+                            onToggleMotion={() => setReducedMotion((v) => !v)}
+                            onOpenMenuLink={handleOpenMenuLink}
+                            onOpenCurrentLiveDoc={() => {
+                              if (portal.cleanDocument) {
+                                setReaderHistory([portal.cleanDocument]);
+                                setReaderOpen(true);
+                              }
+                            }}
+                            onCopyDiagnostics={handleCopyDiagnostics}
+                            onOpenFeedback={() => setFeedbackOpen(true)}
+                            onLogout={handleLogout}
+                          />
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+                </main>
+
+                {/* Floating Pill Bottom Navigation (Mobile & Tablet) */}
+                <div className="bottom-nav-wrap">
+                  <nav className="bottom-nav" aria-label="メインナビゲーション">
+                    {navTabs.map((tab) => {
+                      const Icon = tab.icon;
+                      const active = activeTab === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setActiveTab(tab.id)}
+                          className={`nav-item ${active ? 'active' : ''}`}
+                        >
+                          {active && (
+                            <motion.span
+                              layoutId="bottom-nav-pill"
+                              className="nav-active-pill"
+                              transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                            />
+                          )}
+                          <Icon size={18} strokeWidth={active ? 2.2 : 1.8} />
+                          <span className="nav-label">{tab.label}</span>
+                          {typeof tab.badgeCount === 'number' && tab.badgeCount > 0 ? (
+                            <span className="nav-badge-count">
+                              {tab.badgeCount > 99 ? '99+' : tab.badgeCount}
+                            </span>
+                          ) : (
+                            tab.hasBadge && <span className="nav-badge" />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </nav>
+                </div>
               </div>
 
-              {/* Detail Bottom Sheets */}
+              {/* Detail Bottom Sheets / Modals */}
               <CourseDetailSheet
                 course={selectedCourse}
                 onClose={() => setSelectedCourse(null)}
@@ -892,7 +1005,11 @@ export function App() {
                 onClose={() => setMessageDetailOpen(false)}
                 onRetry={() => {
                   if (selectedMessagePreview?.url) {
-                    void fetchMessageDetailByUrl(selectedMessagePreview.url, selectedMessagePreview);
+                    void fetchMessageDetailByUrl(
+                      selectedMessagePreview.url,
+                      selectedMessagePreview,
+                      true
+                    );
                   }
                 }}
                 onNotify={showToast}

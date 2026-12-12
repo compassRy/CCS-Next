@@ -85,7 +85,7 @@ export function LoginScreen({
       className="dot-surface"
     >
       {/* Top Bar */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', maxWidth: 960, margin: '0 auto' }}>
         <span className="mono" style={{ fontSize: 11, letterSpacing: '0.1em', color: 'var(--ink-secondary)' }}>
           CCS
         </span>
@@ -117,7 +117,8 @@ export function LoginScreen({
         variants={containerVariants}
         initial="hidden"
         animate="visible"
-        style={{ display: 'flex', flexDirection: 'column', gap: 24, margin: '28px 0' }}
+        className="login-card-wrap"
+        style={{ display: 'flex', flexDirection: 'column', gap: 24, padding: '24px 0' }}
       >
         <motion.div variants={itemVariants} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <motion.div

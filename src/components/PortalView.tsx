@@ -183,7 +183,8 @@ export function PortalView({
         </motion.button>
       )}
 
-      {/* Grouped CCS2 Portal Menu Links */}
+      {/* Grouped CCS2 Portal Menu Links & Settings in Responsive 2-Column Grid */}
+      <div className="portal-grid">
       {groupedMenus.map(([section, items]) => (
         <section key={section}>
           <div className="section-header">
@@ -376,6 +377,7 @@ export function PortalView({
           </a>
         </div>
       </section>
+      </div>
 
       {/* Logout / Switch Mode */}
       <motion.button

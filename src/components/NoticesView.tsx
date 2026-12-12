@@ -158,7 +158,7 @@ export function NoticesView({ notices, onSelectNotice, onMarkAllRead }: NoticesV
       </div>
 
       {/* Notices Feed */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div className="card-grid-2">
         <AnimatePresence mode="popLayout">
           {filtered.length === 0 ? (
             <motion.div
@@ -167,7 +167,7 @@ export function NoticesView({ notices, onSelectNotice, onMarkAllRead }: NoticesV
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               className="card"
-              style={{ textAlign: 'center', padding: '32px 16px', color: 'var(--ink-muted)', fontSize: 13 }}
+              style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '32px 16px', color: 'var(--ink-muted)', fontSize: 13 }}
             >
               該当するお知らせはありません。
             </motion.div>

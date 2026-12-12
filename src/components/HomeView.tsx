@@ -110,10 +110,10 @@ export function HomeView({
       variants={stagger}
       initial="hidden"
       animate="visible"
-      style={{ display: 'flex', flexDirection: 'column', gap: 22 }}
+      className="home-grid"
     >
       {/* Masthead Greeting */}
-      <motion.section variants={fadeUp} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+      <motion.section variants={fadeUp} className="home-full" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
         <div
           className="mono"
           style={{
@@ -146,7 +146,9 @@ export function HomeView({
         </h2>
       </motion.section>
 
-      {/* Hero Card: NEXT CLASS (or Live CCS2 Status Hero) */}
+      {/* Left Column: Hero Next Class, Alerts, Today's Timeline */}
+      <div className="home-col">
+        {/* Hero Card: NEXT CLASS (or Live CCS2 Status Hero) */}
       {nextCourse ? (
         <motion.section
           variants={fadeUp}
@@ -421,8 +423,11 @@ export function HomeView({
           </div>
         </motion.section>
       )}
+      </div>
 
-      {/* Assignments / Deadlines */}
+      {/* Right Column: Assignments, Surveys, CCS Messages, Latest Notices */}
+      <div className="home-col">
+        {/* Assignments / Deadlines */}
       {portal.assignments.length > 0 && (
         <motion.section variants={fadeUp}>
           <div className="section-header">
@@ -775,6 +780,7 @@ export function HomeView({
           </div>
         </motion.div>
       )}
+      </div>
     </motion.div>
   );
 }

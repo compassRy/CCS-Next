@@ -22,7 +22,9 @@ export function TimetableView({
   const days = DAY_META;
   const periods: (1 | 2 | 3 | 4 | 5 | 6)[] = [1, 2, 3, 4, 5, 6];
 
-  const [viewMode, setViewMode] = useState<'day' | 'week'>('day');
+  const [viewMode, setViewMode] = useState<'day' | 'week'>(() =>
+    typeof window !== 'undefined' && window.innerWidth >= 768 ? 'week' : 'day'
+  );
   const [selectedDay, setSelectedDay] = useState<DayKey>(initialDay);
 
   const dayCourses = portal.courses
@@ -212,7 +214,7 @@ export function TimetableView({
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -8 }}
                   transition={{ duration: 0.2 }}
-                  style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
+                  className="card-grid-2"
                 >
                   {periods.map((period) => {
                     const course = dayCourses.find((c) => c.period === period);
@@ -399,7 +401,8 @@ export function TimetableView({
                       color: 'var(--ink-muted)',
                     }}
                   >
-                    {period}
+                    <span>{period}</span>
+                    <span className="week-period-time">{PERIOD_TIMES[period].start}</span>
                   </div>
 
                   {days.map((day) => {
@@ -422,32 +425,17 @@ export function TimetableView({
                         onClick={() => onSelectCourse(course)}
                         className={`week-cell filled ${stateClass}`}
                       >
-                        <span
-                          style={{
-                            fontSize: 9.5,
-                            fontWeight: 700,
-                            lineHeight: 1.25,
-                            display: '-webkit-box',
-                            WebkitLineClamp: 3,
-                            WebkitBoxOrient: 'vertical',
-                            overflow: 'hidden',
-                          }}
-                        >
+                        <span className="week-cell-title">
                           {course.title}
                         </span>
-                        <span
-                          className="mono"
-                          style={{
-                            fontSize: 8.5,
-                            opacity: 0.72,
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
-                            width: '100%',
-                          }}
-                        >
-                          {course.room}
-                        </span>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 2, width: '100%' }}>
+                          <span className="week-cell-room mono">
+                            {course.room}
+                          </span>
+                          <span className="week-cell-instructor">
+                            {course.instructor}
+                          </span>
+                        </div>
                       </motion.button>
                     );
                   })}
