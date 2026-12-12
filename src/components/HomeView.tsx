@@ -9,10 +9,13 @@ import {
   Check,
   Radio,
   FileText,
+  Mail,
   Sparkles,
 } from 'lucide-react';
 import type {
+  AppTab,
   AssignmentItem,
+  CcsMessageItem,
   ClassAlert,
   CourseItem,
   DayKey,
@@ -24,11 +27,14 @@ import type {
 interface HomeViewProps {
   portal: PortalPayload;
   todayKey: DayKey;
+  messageUnreadCount?: number;
+  latestMessages?: CcsMessageItem[];
   onSelectCourse: (course: CourseItem) => void;
   onSelectNotice: (notice: NoticeItem) => void;
+  onSelectMessage?: (msg: CcsMessageItem) => void;
   onToggleAssignment: (id: string) => void;
   onToggleSurvey: (id: string) => void;
-  onJumpTab: (tab: 'timetable' | 'notices' | 'portal') => void;
+  onJumpTab: (tab: AppTab) => void;
   onOpenLiveLink: (url?: string | null, postback?: { eventTarget: string; eventArgument: string } | null) => void;
 }
 
@@ -58,8 +64,11 @@ function alertLabel(type: ClassAlert['type']) {
 export function HomeView({
   portal,
   todayKey,
+  messageUnreadCount = 0,
+  latestMessages = [],
   onSelectCourse,
   onSelectNotice,
+  onSelectMessage,
   onToggleAssignment,
   onToggleSurvey,
   onJumpTab,
@@ -599,6 +608,87 @@ export function HomeView({
                   <div className="hairline" style={{ margin: '0 12px', width: 'auto' }} />
                 )}
               </div>
+            ))}
+          </div>
+        </motion.section>
+      )}
+
+      {/* Latest CCS Messages Preview */}
+      {latestMessages.length > 0 && (
+        <motion.section variants={fadeUp}>
+          <div className="section-header">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span className="section-title">CCSメッセージ</span>
+              {messageUnreadCount > 0 && (
+                <span className="tag tag-solid mono" style={{ fontSize: 10, padding: '2px 7px' }}>
+                  未読 {messageUnreadCount}
+                </span>
+              )}
+            </div>
+            <button type="button" className="section-link" onClick={() => onJumpTab('messages')}>
+              すべて見る <ChevronRight size={14} />
+            </button>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {latestMessages.slice(0, 3).map((msg) => (
+              <motion.button
+                key={msg.id}
+                type="button"
+                whileTap={{ scale: 0.985 }}
+                onClick={() => (onSelectMessage ? onSelectMessage(msg) : onJumpTab('messages'))}
+                className="card card-interactive"
+                style={{ padding: '13px 15px', textAlign: 'left', width: '100%' }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                    {msg.unread && (
+                      <span
+                        style={{
+                          width: 6,
+                          height: 6,
+                          borderRadius: '50%',
+                          background: 'var(--ink)',
+                          flexShrink: 0,
+                        }}
+                      />
+                    )}
+                    <span className="tag" style={{ fontSize: 10, padding: '1px 7px' }}>
+                      {msg.category}
+                    </span>
+                    <span
+                      style={{
+                        fontSize: 11,
+                        color: 'var(--ink-secondary)',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {msg.courseName || msg.sender}
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                    <span className="mono" style={{ fontSize: 10, color: 'var(--ink-muted)' }}>
+                      {msg.date}
+                    </span>
+                    <Mail size={12} color="var(--ink-muted)" />
+                  </div>
+                </div>
+                <div
+                  style={{
+                    marginTop: 6,
+                    fontSize: 13,
+                    fontWeight: msg.unread ? 700 : 600,
+                    lineHeight: 1.4,
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {msg.subject}
+                </div>
+              </motion.button>
             ))}
           </div>
         </motion.section>

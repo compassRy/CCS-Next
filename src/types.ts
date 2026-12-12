@@ -1,6 +1,76 @@
 export type ThemeMode = 'light' | 'dark';
-export type AppTab = 'home' | 'timetable' | 'notices' | 'portal';
+export type AppTab = 'home' | 'timetable' | 'messages' | 'notices' | 'portal';
 export type DayKey = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
+export type MessageFolder = 'all' | 'jugyou' | 'hitudoku' | 'soudan' | 'reply';
+
+export interface CcsMessageCounts {
+  all: number;
+  jugyou: number;
+  hitudoku: number;
+  soudan: number;
+  reply: number;
+}
+
+export interface CcsMessageItem {
+  id: string;
+  kind: 'message' | 'inquiry';
+  category: string;
+  date: string;
+  sender: string;
+  courseName?: string;
+  subject: string;
+  statusText?: string;
+  unread: boolean;
+  closed?: boolean;
+  deadline?: string;
+  url?: string | null;
+}
+
+export interface CcsMessageListData {
+  folder: MessageFolder;
+  page: number;
+  totalPages: number;
+  hasPrev: boolean;
+  hasNext: boolean;
+  counts: CcsMessageCounts;
+  messages: CcsMessageItem[];
+  composeUrl?: string | null;
+  pageUrl?: string;
+}
+
+export interface CcsMessageAttachment {
+  name: string;
+  url: string;
+}
+
+export interface CcsMessageLink {
+  label: string;
+  url: string;
+  isExternal: boolean;
+}
+
+export interface CcsMessageReply {
+  author?: string;
+  date?: string;
+  body: string;
+}
+
+export interface CcsMessageDetail {
+  kind: 'message' | 'inquiry';
+  renSeq?: string;
+  subject: string;
+  sender: string;
+  courseName?: string;
+  sentAt?: string;
+  deadline?: string;
+  status?: string;
+  body: string;
+  links: CcsMessageLink[];
+  attachments: CcsMessageAttachment[];
+  replies: CcsMessageReply[];
+  replyUrl?: string | null;
+  sourceUrl?: string | null;
+}
 
 export interface PostbackAction {
   eventTarget: string;

@@ -246,6 +246,90 @@ app.get('/api/portal/debug', (req, res) => {
   });
 });
 
+const MESSAGE_FOLDERS = new Set(['all', 'jugyou', 'hitudoku', 'soudan', 'reply']);
+
+// Fetch CCS message list by folder and page
+app.get('/api/messages', async (req, res) => {
+  const found = getSession(req);
+  if (!found || !found.client.authenticated) {
+    return res.status(401).json({ error: '未ログイン状態です。' });
+  }
+  const rawFolder = typeof req.query.folder === 'string' ? req.query.folder : 'all';
+  const folder = MESSAGE_FOLDERS.has(rawFolder) ? rawFolder : 'all';
+  const rawPage = Number.parseInt(String(req.query.page || '1'), 10);
+  const page = Number.isFinite(rawPage) ? Math.max(1, Math.min(50, rawPage)) : 1;
+
+  try {
+    const data = await found.client.fetchMessages(folder, page);
+    return res.json({ ok: true, data });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'メッセージ一覧の取得に失敗しました。';
+    if (!found.client.authenticated) {
+      sessions.delete(found.sid);
+      clearSessionCookie(req, res);
+      return res.status(401).json({ error: message });
+    }
+    return res.status(502).json({ error: message });
+  }
+});
+
+// Fetch clean structured CCS message detail (also marks message read on CCS)
+app.get('/api/messages/detail', async (req, res) => {
+  const found = getSession(req);
+  if (!found || !found.client.authenticated) {
+    return res.status(401).json({ error: '未ログイン状態です。' });
+  }
+  const url = typeof req.query.url === 'string' ? req.query.url.trim() : '';
+  if (!url) {
+    return res.status(400).json({ error: 'URLパラメータが必要です。' });
+  }
+
+  try {
+    const detail = await found.client.fetchMessageDetail(url);
+    return res.json({ ok: true, detail });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'メッセージ詳細の取得に失敗しました。';
+    if (!found.client.authenticated) {
+      sessions.delete(found.sid);
+      clearSessionCookie(req, res);
+      return res.status(401).json({ error: message });
+    }
+    return res.status(502).json({ error: message });
+  }
+});
+
+// Authenticated file proxy for CCS attachments on ccs2.ngu.ac.jp
+app.get('/api/portal/download', async (req, res) => {
+  const found = getSession(req);
+  if (!found || !found.client.authenticated) {
+    return res.status(401).json({ error: '未ログイン状態です。' });
+  }
+  const url = typeof req.query.url === 'string' ? req.query.url.trim() : '';
+  if (!url) {
+    return res.status(400).json({ error: 'URLパラメータが必要です。' });
+  }
+
+  try {
+    const file = await found.client.downloadFile(url);
+    const safeDisposition = /^[\x20-\x7e]+$/.test(file.contentDisposition || '')
+      ? file.contentDisposition
+      : 'attachment';
+    res.setHeader('Content-Type', file.contentType || 'application/octet-stream');
+    res.setHeader('Content-Disposition', safeDisposition);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'no-store');
+    return res.send(file.buffer);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'ファイルのダウンロードに失敗しました。';
+    if (!found.client.authenticated) {
+      sessions.delete(found.sid);
+      clearSessionCookie(req, res);
+      return res.status(401).json({ error: message });
+    }
+    return res.status(502).json({ error: message });
+  }
+});
+
 // Receive user improvement feedback / bug reports
 app.post('/api/feedback', async (req, res) => {
   const now = Date.now();

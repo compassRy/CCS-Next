@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {
   CcsSessionClient,
   extractCoursesFromHtml,
+  parseMessageDetailPage,
+  parseMessagesListPage,
   parsePortalPage,
 } from './ccsClient.js';
 
@@ -468,4 +470,216 @@ test('CcsSessionClient parses exact NGU CCS2 TP01001.aspx and JP02001.aspx flex-
   assert.equal(portal.menuLinks.some((m) => m.label.includes('メーテレ')), false);
   assert.equal(portal.menuLinks.some((m) => m.label.includes('作文課題')), false);
   assert.equal(portal.menuLinks.some((m) => m.label === 'ホーム' || m.label === 'ログアウト'), false);
+});
+
+test('parseMessagesListPage parses TP10001 list, unread counts, pagination, and TP10002 inquiries accurately', () => {
+  const tp10001Url = 'https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Top/TP10001.aspx';
+  const listHtml = `
+    <html><body>
+      <nav id="ctl00_ctlSideBar">
+        <ul class="sidebarmainmenu-list">
+          <li><a href="../Joho/KJ01001.aspx?page=KJ01001">個人情報</a></li>
+        </ul>
+      </nav>
+      <div id="ctl00_ContentMain_ctlSideBar_ctlMenu_ctlMenu">
+        <ul>
+          <li class="current"><a href="TP10001.aspx">全て(12)</a></li>
+          <li><a href="TP10001.aspx?jugyou=1">授業連絡(3)</a></li>
+          <li><a href="TP10001.aspx?hitudoku=1">必読情報(9)</a></li>
+          <li><a href="TP10002.aspx">問合せ相談(1)</a></li>
+          <li><a href="TP10003.aspx">質問・返信(0)</a></li>
+        </ul>
+      </div>
+      <div id="ctl00_ContentMain_ctlDetail_ctlList" class="grid_list renraku_list">
+        <ul class="flex-list">
+          <li class="flex-row flex-row-header">
+            <div class="flex-item msg_kb_name"><div class="flex-cell-value">区分</div></div>
+          </li>
+          <li class="flex-row">
+            <div class="flex-item sortable msg_kb_name">
+              <div class="flex-cell-title">区分<a href="TP10001.aspx?sort=type_order&amp;order=desc"></a></div>
+              <div class="flex-cell-value">授業連絡</div>
+            </div>
+            <div class="flex-item sortable disp_datetime">
+              <div class="flex-cell-title">連絡日<a href="TP10001.aspx?sort=disp_datetime&amp;order=desc"></a></div>
+              <div class="flex-cell-value">2026/12/12</div>
+            </div>
+            <div class="flex-item sortable from_name">
+              <div class="flex-cell-title">連絡元</div>
+              <div class="flex-cell-value">山田 太郎</div>
+            </div>
+            <div class="flex-item sortable kenmei">
+              <div class="flex-cell-title">件名<a href="TP10001.aspx?sort=kenmei&amp;order=desc"></a></div>
+              <div class="flex-cell-value"><a href="TP10011.aspx?ren_seq=88001">課題の提出方法について - [月1]基礎ゼミ</a></div>
+            </div>
+            <div class="flex-item sortable status">
+              <div class="flex-cell-title">状態</div>
+              <div class="flex-cell-value">未読</div>
+            </div>
+            <div class="flex-item sortable kigen_date">
+              <div class="flex-cell-title">掲載期限</div>
+              <div class="flex-cell-value">2027/01/15</div>
+            </div>
+          </li>
+          <li class="flex-row">
+            <div class="flex-item sortable msg_kb_name">
+              <div class="flex-cell-title">区分</div>
+              <div class="flex-cell-value">必読情報</div>
+            </div>
+            <div class="flex-item sortable disp_datetime">
+              <div class="flex-cell-title">連絡日</div>
+              <div class="flex-cell-value">2026/12/11</div>
+            </div>
+            <div class="flex-item sortable from_name">
+              <div class="flex-cell-title">連絡元</div>
+              <div class="flex-cell-value">教務課</div>
+            </div>
+            <div class="flex-item sortable kenmei">
+              <div class="flex-cell-title">件名<a href="TP10001.aspx?sort=kenmei&amp;order=desc"></a></div>
+              <div class="flex-cell-value"><a href="TP10011.aspx?ren_seq=88002">冬季休業期間の案内</a></div>
+            </div>
+            <div class="flex-item sortable status">
+              <div class="flex-cell-title">状態</div>
+              <div class="flex-cell-value"></div>
+            </div>
+            <div class="flex-item sortable kigen_date">
+              <div class="flex-cell-title">掲載期限</div>
+              <div class="flex-cell-value">2026/12/28</div>
+            </div>
+          </li>
+        </ul>
+      </div>
+      <div class="pager">
+        <a href="TP10001.aspx?page=2">2</a>
+        <a href="TP10001.aspx?page=5">5</a>
+      </div>
+    </body></html>
+  `;
+
+  const parsed = parseMessagesListPage(listHtml, tp10001Url, 'all', 1);
+  assert.deepEqual(parsed.counts, { all: 12, jugyou: 3, hitudoku: 9, soudan: 1, reply: 0 });
+  assert.equal(parsed.totalPages, 5);
+  assert.equal(parsed.hasPrev, false);
+  assert.equal(parsed.hasNext, true);
+  assert.equal(parsed.messages.length, 2);
+
+  assert.equal(parsed.messages[0].id, 'msg-88001');
+  assert.equal(parsed.messages[0].category, '授業連絡');
+  assert.equal(parsed.messages[0].subject, '課題の提出方法について');
+  assert.equal(parsed.messages[0].courseName, '[月1]基礎ゼミ');
+  assert.equal(parsed.messages[0].sender, '山田 太郎');
+  assert.equal(parsed.messages[0].unread, true);
+  assert.equal(parsed.messages[0].url, 'https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Top/TP10011.aspx?ren_seq=88001');
+
+  assert.equal(parsed.messages[1].subject, '冬季休業期間の案内');
+  assert.equal(parsed.messages[1].courseName, '');
+  assert.equal(parsed.messages[1].unread, false);
+
+  const tp10002Url = 'https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Top/TP10002.aspx';
+  const soudanHtml = `
+    <html><body>
+      <a id="ctl00_ContentMain_ctlDetail_ctlCreate" href="TP10122.aspx?mode=add">相談を作成する</a>
+      <div id="ctl00_ContentMain_ctlDetail_ctlList">
+        <ul class="flex-list">
+          <li class="flex-row flex-row-header"></li>
+          <li class="flex-row closed">
+            <div class="flex-item disp_datetime"><div class="flex-cell-value">2026/11/05</div></div>
+            <div class="flex-item soudan_bunrui_name"><div class="flex-cell-value">[木4]演習A</div></div>
+            <div class="flex-item kenmei"><div class="flex-cell-value"><a href="TP10121.aspx?soudan_seq=4401">欠席連絡</a></div></div>
+            <div class="flex-item status"><div class="flex-cell-value"><span class="closed">終了</span></div></div>
+          </li>
+        </ul>
+      </div>
+    </body></html>
+  `;
+
+  const parsedSoudan = parseMessagesListPage(soudanHtml, tp10002Url, 'soudan', 1);
+  assert.equal(parsedSoudan.composeUrl, 'https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Top/TP10122.aspx?mode=add');
+  assert.equal(parsedSoudan.messages.length, 1);
+  assert.equal(parsedSoudan.messages[0].kind, 'inquiry');
+  assert.equal(parsedSoudan.messages[0].courseName, '[木4]演習A');
+  assert.equal(parsedSoudan.messages[0].closed, true);
+});
+
+test('parseMessageDetailPage parses TP10011 body newlines, attachments, links, replyUrl, and TP10121 inquiry details', () => {
+  const detailUrl = 'https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Top/TP10011.aspx?ren_seq=88001';
+  const detailHtml = `
+    <html><body>
+      <div id="ctl00_ContentMain_ctlDetail_ctlRenrakuInfo">
+        <table>
+          <tr><td><span id="ctl00_ContentMain_ctlDetail_ctlRenrakuInfo_ctlRenSeq">88001</span></td></tr>
+          <tr><td><span id="ctl00_ContentMain_ctlDetail_ctlRenrakuInfo_ctlEntryDatetime">2026/12/12 10:33</span></td></tr>
+          <tr><td><span id="ctl00_ContentMain_ctlDetail_ctlRenrakuInfo_ctlUserSimei">山田 太郎</span></td></tr>
+          <tr id="ctl00_ContentMain_ctlDetail_ctlRenrakuInfo_ctlRelationNameRow">
+            <td><span id="ctl00_ContentMain_ctlDetail_ctlRenrakuInfo_ctlRelationName">[月1]基礎ゼミ</span></td>
+          </tr>
+          <tr><td><span id="ctl00_ContentMain_ctlDetail_ctlRenrakuInfo_ctlKenmei">課題提出の案内</span></td></tr>
+          <tr><td><span id="ctl00_ContentMain_ctlDetail_ctlRenrakuInfo_ctlKigenDate">2027/01/15</span></td></tr>
+          <tr><td><span id="ctl00_ContentMain_ctlDetail_ctlRenrakuInfo_ctlNaiyou">1行目の連絡です。<br/>2行目の補足です。<br/><br/>よろしくお願いします。</span></td></tr>
+          <tr id="ctl00_ContentMain_ctlDetail_ctlRenrakuInfo_ctlFuzokuLinkRow">
+            <td>
+              <ul id="ctl00_ContentMain_ctlDetail_ctlRenrakuInfo_ctlFuzokuLinks">
+                <li><a href="https://example.edu/video1">参考動画</a></li>
+                <li><a href="../Jugyo/JP02001.aspx">時間割ページ</a></li>
+              </ul>
+            </td>
+          </tr>
+          <tr id="ctl00_ContentMain_ctlDetail_ctlRenrakuInfo_ctlFuzokuFileRow">
+            <td>
+              <ul id="ctl00_ContentMain_ctlDetail_ctlRenrakuInfo_ctlFuzokuFiles">
+                <li><a href="../../Storage/?key=abc123&amp;download=1">資料.pdf(120KB)</a></li>
+              </ul>
+            </td>
+          </tr>
+        </table>
+      </div>
+      <div id="ctl00_ContentMain_ctlDetail_ctlReplyInfo">
+        <div id="ctl00_ContentMain_ctlDetail_ctlReply">
+          <a id="ctl00_ContentMain_ctlDetail_ctlReplyLink" href="TP10131.aspx?ren_seq=88001&amp;userid=TEST">返信の登録・削除を行う</a>
+        </div>
+        登録されている返信情報はありません。
+      </div>
+    </body></html>
+  `;
+
+  const detail = parseMessageDetailPage(detailHtml, detailUrl);
+  assert.equal(detail.kind, 'message');
+  assert.equal(detail.renSeq, '88001');
+  assert.equal(detail.sentAt, '2026/12/12 10:33');
+  assert.equal(detail.sender, '山田 太郎');
+  assert.equal(detail.courseName, '[月1]基礎ゼミ');
+  assert.equal(detail.subject, '課題提出の案内');
+  assert.equal(detail.deadline, '2027/01/15');
+  assert.equal(detail.body, '1行目の連絡です。\n2行目の補足です。\n\nよろしくお願いします。');
+  assert.equal(detail.links.length, 2);
+  assert.equal(detail.links[0].isExternal, true);
+  assert.equal(detail.links[1].isExternal, false);
+  assert.equal(detail.links[1].url, 'https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Jugyo/JP02001.aspx');
+  assert.equal(detail.attachments.length, 1);
+  assert.equal(detail.attachments[0].name, '資料.pdf(120KB)');
+  assert.equal(detail.attachments[0].url, 'https://ccs2.ngu.ac.jp/CCS2/WebSite/Storage/?key=abc123&download=1');
+  assert.equal(detail.replies.length, 0);
+  assert.equal(detail.replyUrl, 'https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Top/TP10131.aspx?ren_seq=88001&userid=TEST');
+
+  const inquiryUrl = 'https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Top/TP10121.aspx?soudan_seq=4401';
+  const inquiryHtml = `
+    <html><body>
+      <div id="ctl00_ContentMain_ctlDetail">
+        <div id="ctl00_ContentMain_ctlDetail_ctlHead">
+          <span id="ctl00_ContentMain_ctlDetail_ctlHead_ctlBunrui">[木4]演習A</span>
+          <span id="ctl00_ContentMain_ctlDetail_ctlHead_ctlUserSimei">TEST_USER</span>
+          <span id="ctl00_ContentMain_ctlDetail_ctlHead_ctlKenmei">欠席連絡</span>
+          <span id="ctl00_ContentMain_ctlDetail_ctlHead_ctlStatus">終了</span>
+        </div>
+        <div class="thread">体調不良のため欠席します。<br/>確認しました。</div>
+        <a id="ctl00_ContentMain_ctlDetail_ctlRequestion" href="TP10122.aspx?soudan_seq=4401">再質問する</a>
+      </div>
+    </body></html>
+  `;
+  const inq = parseMessageDetailPage(inquiryHtml, inquiryUrl);
+  assert.equal(inq.kind, 'inquiry');
+  assert.equal(inq.subject, '欠席連絡');
+  assert.equal(inq.status, '終了');
+  assert.equal(inq.body, '体調不良のため欠席します。\n確認しました。');
+  assert.equal(inq.replyUrl, 'https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Top/TP10122.aspx?soudan_seq=4401');
 });

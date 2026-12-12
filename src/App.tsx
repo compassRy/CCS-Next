@@ -5,18 +5,21 @@ import {
   CalendarDays,
   Home,
   LayoutGrid,
+  Mail,
   MessageSquarePlus,
   Moon,
   RefreshCw,
   Sun,
 } from 'lucide-react';
-import { DEMO_PORTAL_DATA } from './data/demoData';
+import { DEMO_MESSAGES, DEMO_MESSAGE_DETAILS, DEMO_PORTAL_DATA } from './data/demoData';
 import { LoginScreen } from './components/LoginScreen';
 import { HomeView } from './components/HomeView';
 import { TimetableView } from './components/TimetableView';
+import { MessagesView } from './components/MessagesView';
 import { NoticesView } from './components/NoticesView';
 import { PortalView } from './components/PortalView';
 import { FeedbackSheet } from './components/FeedbackSheet';
+import { MessageDetailSheet } from './components/MessageDetailSheet';
 import {
   CourseDetailSheet,
   LiveReaderSheet,
@@ -24,15 +27,46 @@ import {
 } from './components/DetailSheets';
 import type {
   AppTab,
+  CcsMessageDetail,
+  CcsMessageItem,
+  CcsMessageListData,
   CleanDocument,
   CourseItem,
   DayKey,
   MenuLinkItem,
+  MessageFolder,
   NoticeItem,
   PortalPayload,
   PostbackAction,
   ThemeMode,
 } from './types';
+
+function buildDemoMessageList(items: CcsMessageItem[], folder: MessageFolder): CcsMessageListData {
+  const counts = {
+    all: items.filter((m) => m.unread).length,
+    jugyou: items.filter((m) => m.unread && m.category === '授業連絡').length,
+    hitudoku: items.filter((m) => m.unread && m.category === '必読情報').length,
+    soudan: items.filter((m) => m.unread && m.kind === 'inquiry').length,
+    reply: 0,
+  };
+  const filtered = items.filter((m) => {
+    if (folder === 'all') return true;
+    if (folder === 'jugyou') return m.category === '授業連絡';
+    if (folder === 'hitudoku') return m.category === '必読情報';
+    if (folder === 'soudan') return m.kind === 'inquiry';
+    return false;
+  });
+  return {
+    folder,
+    page: 1,
+    totalPages: 1,
+    hasPrev: false,
+    hasNext: false,
+    counts,
+    messages: filtered,
+    composeUrl: null,
+  };
+}
 
 function getTodayDayKey(): DayKey {
   const d = new Date().getDay();
@@ -100,6 +134,21 @@ export function App() {
   const [readerHistory, setReaderHistory] = useState<CleanDocument[]>([]);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
 
+  // CCS Messages state
+  const [messageFolder, setMessageFolder] = useState<MessageFolder>('all');
+  const [messagePage, setMessagePage] = useState(1);
+  const [messagesCache, setMessagesCache] = useState<Record<string, CcsMessageListData>>({});
+  const [messagesLoading, setMessagesLoading] = useState(false);
+  const [messagesError, setMessagesError] = useState<string | null>(null);
+  const [demoMessages, setDemoMessages] = useState<CcsMessageItem[]>(() => structuredClone(DEMO_MESSAGES));
+
+  // Message Detail sheet state
+  const [messageDetailOpen, setMessageDetailOpen] = useState(false);
+  const [messageDetailLoading, setMessageDetailLoading] = useState(false);
+  const [messageDetailError, setMessageDetailError] = useState<string | null>(null);
+  const [selectedMessagePreview, setSelectedMessagePreview] = useState<CcsMessageItem | null>(null);
+  const [messageDetail, setMessageDetail] = useState<CcsMessageDetail | null>(null);
+
   const showToast = useCallback((message: string) => {
     setToast(message);
   }, []);
@@ -152,6 +201,50 @@ export function App() {
     };
   }, []);
 
+  const loadMessages = useCallback(
+    async (folder: MessageFolder, page: number, options: { force?: boolean; silent?: boolean } = {}) => {
+      if (!portal || portal.mode !== 'live') return;
+      const key = `${folder}:${page}`;
+      if (!options.force && messagesCache[key]) return;
+      if (!options.silent) {
+        setMessagesLoading(true);
+        setMessagesError(null);
+      }
+      try {
+        const res = await fetch(`/api/messages?folder=${encodeURIComponent(folder)}&page=${page}`);
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || !json.data) {
+          throw new Error(json.error || 'メッセージ一覧の取得に失敗しました。');
+        }
+        setMessagesCache((prev) => ({
+          ...prev,
+          [key]: json.data as CcsMessageListData,
+        }));
+      } catch (err) {
+        if (!options.silent) {
+          setMessagesError(err instanceof Error ? err.message : 'メッセージの読み込みに失敗しました。');
+        }
+      } finally {
+        if (!options.silent) {
+          setMessagesLoading(false);
+        }
+      }
+    },
+    [portal, messagesCache]
+  );
+
+  useEffect(() => {
+    if (portal?.mode === 'live') {
+      void loadMessages('all', 1, { silent: true });
+    }
+  }, [portal?.mode, portal?.fetchedAt]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (portal?.mode === 'live' && activeTab === 'messages') {
+      void loadMessages(messageFolder, messagePage);
+    }
+  }, [portal?.mode, activeTab, messageFolder, messagePage]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const handleLogin = async (loginId: string, password: string) => {
     const res = await fetch('/api/auth/login', {
       method: 'POST',
@@ -162,12 +255,19 @@ export function App() {
     if (!res.ok) {
       throw new Error(data.error || 'CCSへのログインに失敗しました。');
     }
+    setMessagesCache({});
+    setMessageFolder('all');
+    setMessagePage(1);
     setPortal(normalizeLivePayload(data.portal));
     setActiveTab('home');
     showToast('CCSに接続しました');
   };
 
   const handleEnterDemo = () => {
+    setDemoMessages(structuredClone(DEMO_MESSAGES));
+    setMessagesCache({});
+    setMessageFolder('all');
+    setMessagePage(1);
     setPortal(structuredClone(DEMO_PORTAL_DATA));
     setActiveTab('home');
     showToast('デモモードで起動しました');
@@ -182,6 +282,10 @@ export function App() {
     setSelectedNotice(null);
     setReaderOpen(false);
     setReaderHistory([]);
+    setMessagesCache({});
+    setMessageDetailOpen(false);
+    setSelectedMessagePreview(null);
+    setMessageDetail(null);
     showToast('ログアウトしました');
   };
 
@@ -196,6 +300,11 @@ export function App() {
           throw new Error(data.error || '更新に失敗しました');
         }
         setPortal(normalizeLivePayload(data.portal));
+        setMessagesCache({});
+        void loadMessages(messageFolder, messagePage, { force: true, silent: true });
+        if (messageFolder !== 'all' || messagePage !== 1) {
+          void loadMessages('all', 1, { force: true, silent: true });
+        }
         showToast('CCSの最新情報を取得しました');
       } else {
         await new Promise((r) => setTimeout(r, 450));
@@ -232,7 +341,119 @@ export function App() {
     });
   };
 
+  const markMessageReadLocally = useCallback((msg: CcsMessageItem) => {
+    if (!msg.unread) return;
+    setMessagesCache((prev) => {
+      const next: Record<string, CcsMessageListData> = {};
+      for (const [k, list] of Object.entries(prev)) {
+        const decrementedCounts = {
+          ...list.counts,
+          all: Math.max(0, list.counts.all - 1),
+          jugyou:
+            msg.category === '授業連絡' ? Math.max(0, list.counts.jugyou - 1) : list.counts.jugyou,
+          hitudoku:
+            msg.category === '必読情報' ? Math.max(0, list.counts.hitudoku - 1) : list.counts.hitudoku,
+          soudan:
+            msg.kind === 'inquiry' ? Math.max(0, list.counts.soudan - 1) : list.counts.soudan,
+        };
+        next[k] = {
+          ...list,
+          counts: decrementedCounts,
+          messages: list.messages.map((item) =>
+            item.id === msg.id || (msg.url && item.url === msg.url)
+              ? { ...item, unread: false, statusText: item.statusText === '未読' ? '' : item.statusText }
+              : item
+          ),
+        };
+      }
+      return next;
+    });
+  }, []);
+
+  const fetchMessageDetailByUrl = useCallback(
+    async (url: string, previewMsg?: CcsMessageItem) => {
+      setMessageDetailOpen(true);
+      setMessageDetailLoading(true);
+      setMessageDetailError(null);
+      setMessageDetail(null);
+      try {
+        const res = await fetch(`/api/messages/detail?url=${encodeURIComponent(url)}`);
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || !json.detail) {
+          throw new Error(json.error || 'メッセージの取得に失敗しました。');
+        }
+        setMessageDetail(json.detail as CcsMessageDetail);
+        if (previewMsg) {
+          markMessageReadLocally(previewMsg);
+        }
+      } catch (err) {
+        setMessageDetailError(err instanceof Error ? err.message : '読み込みエラーが発生しました。');
+      } finally {
+        setMessageDetailLoading(false);
+      }
+    },
+    [markMessageReadLocally]
+  );
+
+  const handleSelectMessage = (msg: CcsMessageItem) => {
+    setSelectedMessagePreview(msg);
+    if (!portal || portal.mode !== 'live') {
+      setMessageDetailOpen(true);
+      setMessageDetailLoading(false);
+      setMessageDetailError(null);
+      setMessageDetail(
+        DEMO_MESSAGE_DETAILS[msg.id] || {
+          kind: msg.kind,
+          subject: msg.subject,
+          sender: msg.sender,
+          courseName: msg.courseName,
+          sentAt: msg.date,
+          deadline: msg.deadline,
+          body: 'デモメッセージです。CCSログイン後に実際の本文を確認できます。',
+          links: [],
+          attachments: [],
+          replies: [],
+        }
+      );
+      if (msg.unread) {
+        setDemoMessages((prev) =>
+          prev.map((m) => (m.id === msg.id ? { ...m, unread: false, statusText: '' } : m))
+        );
+      }
+      return;
+    }
+
+    if (!msg.url) {
+      showToast('このメッセージのURLが取得できませんでした');
+      return;
+    }
+    void fetchMessageDetailByUrl(msg.url, msg);
+  };
+
   const handleSelectNotice = (notice: NoticeItem) => {
+    if (portal?.mode === 'live' && notice.url && /TP10011\.aspx|TP10121\.aspx/i.test(notice.url)) {
+      const preview: CcsMessageItem = {
+        id: notice.id,
+        kind: /TP10121\.aspx/i.test(notice.url) ? 'inquiry' : 'message',
+        category: notice.category === 'important' ? '必読情報' : '授業連絡',
+        date: notice.date,
+        sender: notice.sender,
+        subject: notice.title,
+        unread: notice.unread,
+        url: notice.url,
+      };
+      setSelectedMessagePreview(preview);
+      if (notice.unread) {
+        setPortal((prev) =>
+          prev
+            ? { ...prev, notices: prev.notices.map((n) => (n.id === notice.id ? { ...n, unread: false } : n)) }
+            : prev
+        );
+      }
+      void fetchMessageDetailByUrl(notice.url, preview);
+      return;
+    }
+
     setSelectedNotice(notice);
     if (notice.unread) {
       setPortal((prev) => {
@@ -302,6 +523,17 @@ export function App() {
   };
 
   const handleOpenMenuLink = (item: MenuLinkItem) => {
+    const targetUrl = item.url || '';
+    if (/TP10001\.aspx|TP10002\.aspx|TP10003\.aspx/i.test(targetUrl) || /^(?:連絡BOX|CCSメッセージ|メッセージ)$/.test(item.label)) {
+      if (/TP10002\.aspx/i.test(targetUrl)) setMessageFolder('soudan');
+      else if (/TP10003\.aspx/i.test(targetUrl)) setMessageFolder('reply');
+      else if (/jugyou=1/i.test(targetUrl)) setMessageFolder('jugyou');
+      else if (/hitudoku=1/i.test(targetUrl)) setMessageFolder('hitudoku');
+      else setMessageFolder('all');
+      setMessagePage(1);
+      setActiveTab('messages');
+      return;
+    }
     if (portal?.mode === 'live') {
       handleOpenLiveLink(item.url, item.postback);
       return;
@@ -347,9 +579,27 @@ export function App() {
   const unreadNoticeCount = portal ? portal.notices.filter((n) => n.unread).length : 0;
   const currentReaderDoc = readerHistory.length > 0 ? readerHistory[readerHistory.length - 1] : null;
 
-  const navTabs: { id: AppTab; label: string; icon: typeof Home; hasBadge?: boolean }[] = [
+  const activeMessagesData: CcsMessageListData | null =
+    portal?.mode === 'live'
+      ? messagesCache[`${messageFolder}:${messagePage}`] || null
+      : portal
+        ? buildDemoMessageList(demoMessages, messageFolder)
+        : null;
+
+  const allMessagesData: CcsMessageListData | null =
+    portal?.mode === 'live'
+      ? messagesCache['all:1'] || activeMessagesData
+      : portal
+        ? buildDemoMessageList(demoMessages, 'all')
+        : null;
+
+  const messageUnreadCount = allMessagesData ? allMessagesData.counts.all : 0;
+  const latestMessages = allMessagesData ? allMessagesData.messages : [];
+
+  const navTabs: { id: AppTab; label: string; icon: typeof Home; hasBadge?: boolean; badgeCount?: number }[] = [
     { id: 'home', label: 'ホーム', icon: Home },
     { id: 'timetable', label: '時間割', icon: CalendarDays },
+    { id: 'messages', label: 'メッセージ', icon: Mail, badgeCount: messageUnreadCount },
     { id: 'notices', label: 'お知らせ', icon: Bell, hasBadge: unreadNoticeCount > 0 },
     { id: 'portal', label: 'メニュー', icon: LayoutGrid },
   ];
@@ -470,8 +720,11 @@ export function App() {
                       <HomeView
                         portal={portal}
                         todayKey={todayKey}
+                        messageUnreadCount={messageUnreadCount}
+                        latestMessages={latestMessages}
                         onSelectCourse={setSelectedCourse}
                         onSelectNotice={handleSelectNotice}
+                        onSelectMessage={handleSelectMessage}
                         onToggleAssignment={handleToggleAssignment}
                         onToggleSurvey={handleToggleSurvey}
                         onJumpTab={setActiveTab}
@@ -494,6 +747,42 @@ export function App() {
                         onSelectCourse={setSelectedCourse}
                         onOpenLiveLink={handleOpenLiveLink}
                         onCopyDiagnostics={handleCopyDiagnostics}
+                      />
+                    </motion.div>
+                  )}
+
+                  {activeTab === 'messages' && (
+                    <motion.div
+                      key="tab-messages"
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -8 }}
+                      transition={{ duration: 0.2 }}
+                    >
+                      <MessagesView
+                        folder={messageFolder}
+                        page={messagePage}
+                        data={activeMessagesData}
+                        loading={messagesLoading}
+                        error={messagesError}
+                        isLive={portal.mode === 'live'}
+                        onChangeFolder={(nextFolder) => {
+                          setMessageFolder(nextFolder);
+                          setMessagePage(1);
+                          setMessagesError(null);
+                        }}
+                        onChangePage={(nextPage) => {
+                          setMessagePage(nextPage);
+                          setMessagesError(null);
+                        }}
+                        onRefresh={() => {
+                          if (portal.mode === 'live') {
+                            void loadMessages(messageFolder, messagePage, { force: true });
+                          } else {
+                            showToast('最新状態です（デモモード）');
+                          }
+                        }}
+                        onSelectMessage={handleSelectMessage}
                       />
                     </motion.div>
                   )}
@@ -564,9 +853,15 @@ export function App() {
                             transition={{ type: 'spring', stiffness: 420, damping: 32 }}
                           />
                         )}
-                        <Icon size={19} strokeWidth={active ? 2.2 : 1.8} />
+                        <Icon size={18} strokeWidth={active ? 2.2 : 1.8} />
                         <span className="nav-label">{tab.label}</span>
-                        {tab.hasBadge && <span className="nav-badge" />}
+                        {typeof tab.badgeCount === 'number' && tab.badgeCount > 0 ? (
+                          <span className="nav-badge-count">
+                            {tab.badgeCount > 99 ? '99+' : tab.badgeCount}
+                          </span>
+                        ) : (
+                          tab.hasBadge && <span className="nav-badge" />
+                        )}
                       </button>
                     );
                   })}
@@ -585,6 +880,23 @@ export function App() {
                 notice={selectedNotice}
                 onClose={() => setSelectedNotice(null)}
                 onOpenLive={handleOpenLiveLink}
+              />
+
+              <MessageDetailSheet
+                open={messageDetailOpen}
+                loading={messageDetailLoading}
+                detail={messageDetail}
+                preview={selectedMessagePreview}
+                error={messageDetailError}
+                isLive={portal.mode === 'live'}
+                onClose={() => setMessageDetailOpen(false)}
+                onRetry={() => {
+                  if (selectedMessagePreview?.url) {
+                    void fetchMessageDetailByUrl(selectedMessagePreview.url, selectedMessagePreview);
+                  }
+                }}
+                onNotify={showToast}
+                onOpenLiveLink={handleOpenLiveLink}
               />
 
               <LiveReaderSheet

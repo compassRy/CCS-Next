@@ -2,7 +2,16 @@ import * as cheerio from 'cheerio';
 
 export const CCS_ORIGIN = 'https://ccs2.ngu.ac.jp';
 export const CCS_LOGIN_URL = `${CCS_ORIGIN}/CCS2/WebSite/Portal/Login/LOGINCCS.aspx`;
+export const CCS_MESSAGE_FOLDER_URLS = {
+  all: `${CCS_ORIGIN}/CCS2/WebSite/Portal/Top/TP10001.aspx`,
+  jugyou: `${CCS_ORIGIN}/CCS2/WebSite/Portal/Top/TP10001.aspx?jugyou=1`,
+  hitudoku: `${CCS_ORIGIN}/CCS2/WebSite/Portal/Top/TP10001.aspx?hitudoku=1`,
+  soudan: `${CCS_ORIGIN}/CCS2/WebSite/Portal/Top/TP10002.aspx`,
+  reply: `${CCS_ORIGIN}/CCS2/WebSite/Portal/Top/TP10003.aspx`,
+};
+export const CCS_NEW_INQUIRY_URL = `${CCS_ORIGIN}/CCS2/WebSite/Portal/Top/TP10122.aspx?mode=add`;
 const FETCH_TIMEOUT_MS = 20_000;
+const MAX_DOWNLOAD_BYTES = 25 * 1024 * 1024;
 
 const NGU_PERIOD_TIMES = {
   1: { start: '09:00', end: '10:30' },
@@ -507,6 +516,118 @@ export class CcsSessionClient {
       throw new Error('CCSのセッションが期限切れになりました。再度ログインしてください。');
     }
     return extractCleanDocument(result.html, result.url);
+  }
+
+  async fetchMessages(folder = 'all', page = 1) {
+    if (!this.authenticated) {
+      throw new Error('ログインセッションがありません。');
+    }
+    const base = CCS_MESSAGE_FOLDER_URLS[folder] || CCS_MESSAGE_FOLDER_URLS.all;
+    const u = new URL(base);
+    if (page > 1) {
+      u.searchParams.set('page', String(page));
+    }
+    const result = await this.fetchSubresource(u.toString(), {
+      method: 'GET',
+      referer: this.homeUrl || this.lastUrl || CCS_LOGIN_URL,
+    });
+    if (/LOGINCCS\.aspx/i.test(result.url) && result.html.includes('ctlLoginPassword')) {
+      this.authenticated = false;
+      throw new Error('CCSのセッションが期限切れになりました。再度ログインしてください。');
+    }
+    this.touch();
+    return parseMessagesListPage(result.html, result.url, folder, page);
+  }
+
+  async fetchMessageDetail(targetUrl) {
+    if (!this.authenticated) {
+      throw new Error('ログインセッションがありません。');
+    }
+    const resolved = resolveAllowedCcsUrl(targetUrl, this.homeUrl || this.lastUrl || CCS_LOGIN_URL);
+    const result = await this.fetchSubresource(resolved, {
+      method: 'GET',
+      referer: CCS_MESSAGE_FOLDER_URLS.all,
+    });
+    if (/LOGINCCS\.aspx/i.test(result.url) && result.html.includes('ctlLoginPassword')) {
+      this.authenticated = false;
+      throw new Error('CCSのセッションが期限切れになりました。再度ログインしてください。');
+    }
+    this.touch();
+    return parseMessageDetailPage(result.html, result.url);
+  }
+
+  async downloadFile(targetUrl) {
+    if (!this.authenticated) {
+      throw new Error('ログインセッションがありません。');
+    }
+    let currentUrl = resolveAllowedCcsUrl(targetUrl, this.homeUrl || this.lastUrl || CCS_LOGIN_URL);
+    let referer = CCS_MESSAGE_FOLDER_URLS.all;
+
+    for (let hop = 0; hop <= 5; hop++) {
+      const reqHeaders = {
+        'User-Agent': USER_AGENT,
+        Referer: referer,
+      };
+      const cookieStr = this._cookieHeader();
+      if (cookieStr) {
+        reqHeaders.Cookie = cookieStr;
+      }
+
+      let res;
+      try {
+        res = await fetch(currentUrl, {
+          method: 'GET',
+          headers: reqHeaders,
+          redirect: 'manual',
+          signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        });
+      } catch (err) {
+        if (err?.name === 'TimeoutError' || err?.name === 'AbortError') {
+          throw new Error('ファイルのダウンロードがタイムアウトしました。');
+        }
+        throw err;
+      }
+
+      this._absorbSetCookies(res.headers);
+
+      if (res.status >= 300 && res.status < 400) {
+        const location = res.headers.get('location');
+        if (!location) {
+          throw new Error('リダイレクト先が不明です。');
+        }
+        referer = currentUrl;
+        currentUrl = resolveAllowedCcsUrl(location, currentUrl);
+        continue;
+      }
+
+      if (/LOGINCCS\.aspx/i.test(currentUrl)) {
+        this.authenticated = false;
+        throw new Error('CCSのセッションが期限切れになりました。再度ログインしてください。');
+      }
+
+      if (!res.ok) {
+        throw new Error(`ファイルの取得に失敗しました (${res.status})。`);
+      }
+
+      const contentLength = Number.parseInt(res.headers.get('content-length') || '0', 10);
+      if (Number.isFinite(contentLength) && contentLength > MAX_DOWNLOAD_BYTES) {
+        throw new Error('ファイルサイズが上限（25MB）を超えています。公式CCSから直接ダウンロードしてください。');
+      }
+
+      const buffer = Buffer.from(await res.arrayBuffer());
+      if (buffer.byteLength > MAX_DOWNLOAD_BYTES) {
+        throw new Error('ファイルサイズが上限（25MB）を超えています。公式CCSから直接ダウンロードしてください。');
+      }
+
+      this.touch();
+      return {
+        buffer,
+        contentType: res.headers.get('content-type') || 'application/octet-stream',
+        contentDisposition: res.headers.get('content-disposition') || '',
+      };
+    }
+
+    throw new Error('ダウンロードのリダイレクト回数が上限を超えました。');
   }
 }
 
@@ -1969,5 +2090,406 @@ export function extractCleanDocument(html, pageUrl) {
     blocks: dedupedBlocks,
     tables: tables.slice(0, 12),
     actions: actions.slice(0, 60),
+  };
+}
+
+function extractHtmlWithNewlines($, $el) {
+  if (!$el || !$el.length) return '';
+  const $clone = $el.clone();
+  $clone.find('script, style').remove();
+  $clone.find('br').replaceWith('\n');
+  $clone.find('p, div, li, tr').each((_, node) => {
+    $(node).append('\n');
+  });
+  return $clone
+    .text()
+    .replace(/\u00a0/g, ' ')
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) => line.replace(/[ \t]+$/g, ''))
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+function splitMessageSubjectAndCourse(rawSubject) {
+  const text = cleanText(rawSubject);
+  const slotMatch = text.match(/^(.+?)\s+-\s+(\[[月火水木金土日][1-6１-６]\].+)$/);
+  if (slotMatch) {
+    return { subject: cleanText(slotMatch[1]), courseName: cleanText(slotMatch[2]) };
+  }
+  const bracketMatch = text.match(/^(.+?)\s+-\s+(\[[^\]]+\].+)$/);
+  if (bracketMatch) {
+    return { subject: cleanText(bracketMatch[1]), courseName: cleanText(bracketMatch[2]) };
+  }
+  return { subject: text, courseName: '' };
+}
+
+function sanitizeExternalOrCcsHref(href, baseUrl) {
+  if (!href || typeof href !== 'string') return null;
+  const trimmed = href.trim();
+  if (!trimmed || trimmed.startsWith('#') || /^(?:javascript|data|vbscript|mailto|tel):/i.test(trimmed)) {
+    return null;
+  }
+  try {
+    const resolved = new URL(trimmed, baseUrl);
+    if (resolved.protocol !== 'http:' && resolved.protocol !== 'https:') {
+      return null;
+    }
+    if (resolved.protocol === 'http:' && resolved.hostname === 'ccs2.ngu.ac.jp') {
+      resolved.protocol = 'https:';
+    }
+    return {
+      url: resolved.toString(),
+      isExternal: resolved.origin !== CCS_ORIGIN,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function parseMessagesListPage(html, pageUrl, folder = 'all', page = 1) {
+  const $ = cheerio.load(html || '');
+  const counts = { all: 0, jugyou: 0, hitudoku: 0, soudan: 0, reply: 0 };
+
+  $('#ctl00_ContentMain_ctlSideBar_ctlMenu_ctlMenu a').each((_, el) => {
+    const $a = $(el);
+    const label = cleanText($a.text());
+    const href = ($a.attr('href') || '').trim();
+    const countMatch = label.match(/\((\d+)\)/);
+    const count = countMatch ? Number.parseInt(countMatch[1], 10) : 0;
+
+    if (/^全て/.test(label) || /TP10001\.aspx$/i.test(href)) {
+      counts.all = count;
+    } else if (/^授業連絡/.test(label) || /jugyou=1/i.test(href)) {
+      counts.jugyou = count;
+    } else if (/^必読情報/.test(label) || /hitudoku=1/i.test(href)) {
+      counts.hitudoku = count;
+    } else if (/^問合せ相談/.test(label) || /TP10002\.aspx/i.test(href)) {
+      counts.soudan = count;
+    } else if (/^質問・返信/.test(label) || /TP10003\.aspx/i.test(href)) {
+      counts.reply = count;
+    }
+  });
+
+  const messages = [];
+  $('#ctl00_ContentMain_ctlDetail_ctlList ul.flex-list > li.flex-row:not(.flex-row-header)').each((idx, rowEl) => {
+    const $row = $(rowEl);
+    const isInquiry = folder === 'soudan' || $row.find('.flex-item.soudan_bunrui_name').length > 0;
+
+    if (isInquiry) {
+      const date = cleanText($row.find('.flex-item.disp_datetime .flex-cell-value').text());
+      const courseName = cleanText($row.find('.flex-item.soudan_bunrui_name .flex-cell-value').text());
+      const rawSubject = cleanText($row.find('.flex-item.kenmei .flex-cell-value').text());
+      const href = $row.find('.flex-item.kenmei .flex-cell-value a').first().attr('href');
+      let url = null;
+      if (href) {
+        try {
+          url = resolveAllowedCcsUrl(href, pageUrl);
+        } catch {
+          url = null;
+        }
+      }
+      const statusText = cleanText($row.find('.flex-item.status .flex-cell-value').text());
+      const unread = /未読/.test(statusText);
+      const closed = $row.hasClass('closed') || /終了/.test(statusText);
+      if (!rawSubject && !url) return;
+
+      let soudanSeq = '';
+      if (url) {
+        try {
+          soudanSeq = new URL(url).searchParams.get('soudan_seq') || '';
+        } catch {
+          soudanSeq = '';
+        }
+      }
+
+      messages.push({
+        id: soudanSeq ? `msg-soudan-${soudanSeq}` : `msg-soudan-${page}-${idx + 1}`,
+        kind: 'inquiry',
+        category: '問合せ相談',
+        date,
+        sender: courseName || '問合せ相談',
+        courseName,
+        subject: rawSubject || '(件名なし)',
+        statusText,
+        unread,
+        closed,
+        deadline: '',
+        url,
+      });
+      return;
+    }
+
+    const category = cleanText($row.find('.flex-item.msg_kb_name .flex-cell-value').text()) || '連絡';
+    const date = cleanText($row.find('.flex-item.disp_datetime .flex-cell-value').text());
+    const sender = cleanText($row.find('.flex-item.from_name .flex-cell-value').text()) || 'CCS';
+    const rawSubject = cleanText($row.find('.flex-item.kenmei .flex-cell-value').text());
+    const { subject, courseName } = splitMessageSubjectAndCourse(rawSubject);
+    const href = $row.find('.flex-item.kenmei .flex-cell-value a').first().attr('href');
+    let url = null;
+    if (href) {
+      try {
+        url = resolveAllowedCcsUrl(href, pageUrl);
+      } catch {
+        url = null;
+      }
+    }
+    const statusText = cleanText($row.find('.flex-item.status .flex-cell-value').text());
+    const unread = /未読/.test(statusText);
+    const deadline = cleanText($row.find('.flex-item.kigen_date .flex-cell-value').text());
+
+    if (!subject && !url) return;
+
+    let renSeq = '';
+    if (url) {
+      try {
+        renSeq = new URL(url).searchParams.get('ren_seq') || '';
+      } catch {
+        renSeq = '';
+      }
+    }
+
+    messages.push({
+      id: renSeq ? `msg-${renSeq}` : `msg-${folder}-${page}-${idx + 1}`,
+      kind: 'message',
+      category,
+      date,
+      sender,
+      courseName,
+      subject: subject || rawSubject || '(件名なし)',
+      statusText,
+      unread,
+      closed: false,
+      deadline,
+      url,
+    });
+  });
+
+  let maxPage = page;
+  $('a[href*="page="]').each((_, el) => {
+    const href = ($(el).attr('href') || '').trim();
+    if (!/TP1000[123]\.aspx/i.test(href)) return;
+    const m = href.match(/[?&]page=(\d+)/i);
+    if (m) {
+      const n = Number.parseInt(m[1], 10);
+      if (Number.isFinite(n) && n > maxPage) {
+        maxPage = n;
+      }
+    }
+  });
+
+  let composeUrl = CCS_NEW_INQUIRY_URL;
+  const createHref = $('#ctl00_ContentMain_ctlDetail_ctlCreate').attr('href');
+  if (createHref) {
+    try {
+      composeUrl = resolveAllowedCcsUrl(createHref, pageUrl);
+    } catch {
+      composeUrl = CCS_NEW_INQUIRY_URL;
+    }
+  }
+
+  return {
+    folder,
+    page,
+    totalPages: maxPage,
+    hasPrev: page > 1,
+    hasNext: page < maxPage,
+    counts,
+    messages,
+    composeUrl,
+    pageUrl,
+  };
+}
+
+export function parseMessageDetailPage(html, pageUrl) {
+  const $ = cheerio.load(html || '');
+
+  // Branch A: TP10011.aspx standard CCS message detail
+  const hasRenraku =
+    $('#ctl00_ContentMain_ctlDetail_ctlRenrakuInfo_ctlKenmei').length > 0 ||
+    $('#ctl00_ContentMain_ctlDetail_ctlRenrakuInfo_ctlNaiyou').length > 0;
+
+  if (hasRenraku) {
+    const renSeq = cleanText($('#ctl00_ContentMain_ctlDetail_ctlRenrakuInfo_ctlRenSeq').text());
+    const sentAt = cleanText($('#ctl00_ContentMain_ctlDetail_ctlRenrakuInfo_ctlEntryDatetime').text());
+    const sender = cleanText($('#ctl00_ContentMain_ctlDetail_ctlRenrakuInfo_ctlUserSimei').text());
+    const courseName = cleanText($('#ctl00_ContentMain_ctlDetail_ctlRenrakuInfo_ctlRelationName').text());
+    const subject = cleanText($('#ctl00_ContentMain_ctlDetail_ctlRenrakuInfo_ctlKenmei').text());
+    const deadline = cleanText($('#ctl00_ContentMain_ctlDetail_ctlRenrakuInfo_ctlKigenDate').text());
+    const body = extractHtmlWithNewlines($, $('#ctl00_ContentMain_ctlDetail_ctlRenrakuInfo_ctlNaiyou'));
+
+    const links = [];
+    const seenLinks = new Set();
+    $('#ctl00_ContentMain_ctlDetail_ctlRenrakuInfo_ctlFuzokuLinks a').each((_, el) => {
+      const parsed = sanitizeExternalOrCcsHref($(el).attr('href'), pageUrl);
+      if (!parsed || seenLinks.has(parsed.url)) return;
+      seenLinks.add(parsed.url);
+      const label = cleanText($(el).text()) || parsed.url;
+      links.push({ label, url: parsed.url, isExternal: parsed.isExternal });
+    });
+
+    const attachments = [];
+    const seenFiles = new Set();
+    $('#ctl00_ContentMain_ctlDetail_ctlRenrakuInfo_ctlFuzokuFiles a').each((_, el) => {
+      const href = $(el).attr('href');
+      if (!href) return;
+      try {
+        const resolved = resolveAllowedCcsUrl(href, pageUrl);
+        if (seenFiles.has(resolved)) return;
+        seenFiles.add(resolved);
+        attachments.push({
+          name: cleanText($(el).text()) || '添付ファイル',
+          url: resolved,
+        });
+      } catch {
+        // Ignore disallowed attachment URL
+      }
+    });
+
+    let replyUrl = null;
+    const replyHref = $('#ctl00_ContentMain_ctlDetail_ctlReplyLink').attr('href');
+    if (replyHref) {
+      try {
+        replyUrl = resolveAllowedCcsUrl(replyHref, pageUrl);
+      } catch {
+        replyUrl = null;
+      }
+    }
+
+    const replies = [];
+    const $replyInfo = $('#ctl00_ContentMain_ctlDetail_ctlReplyInfo');
+    if ($replyInfo.length > 0) {
+      const $replyClone = $replyInfo.clone();
+      $replyClone.find('#ctl00_ContentMain_ctlDetail_ctlReply, #ctl00_ContentMain_ctlDetail_ctlReplyLink, script, style').remove();
+      $replyClone.find('ul.flex-list > li.flex-row:not(.flex-row-header), tr, .reply_item, dl').each((_, el) => {
+        const $item = $(el);
+        if ($item.find('tr').length > 0) return;
+        const itemText = extractHtmlWithNewlines($, $item);
+        if (!itemText || /登録されている返信情報はありません/.test(itemText)) return;
+        const author = cleanText($item.find('[id*="User"], [id*="Simei"], .from_name .flex-cell-value').first().text());
+        const date = cleanText($item.find('[id*="Datetime"], [id*="Date"], .disp_datetime .flex-cell-value').first().text());
+        replies.push({ author: author || undefined, date: date || undefined, body: itemText });
+      });
+
+      if (replies.length === 0) {
+        const fallbackReplyText = extractHtmlWithNewlines($, $replyClone);
+        if (
+          fallbackReplyText &&
+          !/^登録されている返信情報はありません[。.]?$/.test(fallbackReplyText) &&
+          fallbackReplyText.length > 4
+        ) {
+          const cleaned = fallbackReplyText.replace(/登録されている返信情報はありません[。.]?/g, '').trim();
+          if (cleaned) {
+            replies.push({ body: cleaned });
+          }
+        }
+      }
+    }
+
+    return {
+      kind: 'message',
+      renSeq,
+      subject: subject || '(件名なし)',
+      sender: sender || 'CCS',
+      courseName,
+      sentAt,
+      deadline,
+      status: '',
+      body,
+      links,
+      attachments,
+      replies,
+      replyUrl,
+      sourceUrl: pageUrl,
+    };
+  }
+
+  // Branch B: TP10121.aspx inquiry consultation detail
+  const hasInquiryHead = $('#ctl00_ContentMain_ctlDetail_ctlHead_ctlKenmei').length > 0;
+  if (hasInquiryHead) {
+    const courseName = cleanText($('#ctl00_ContentMain_ctlDetail_ctlHead_ctlBunrui').text());
+    const sender = cleanText($('#ctl00_ContentMain_ctlDetail_ctlHead_ctlUserSimei').text()) || '問合せ相談';
+    const subject = cleanText($('#ctl00_ContentMain_ctlDetail_ctlHead_ctlKenmei').text()) || '(件名なし)';
+    const status = cleanText($('#ctl00_ContentMain_ctlDetail_ctlHead_ctlStatus').text());
+
+    let replyUrl = null;
+    const reqHref = $('#ctl00_ContentMain_ctlDetail_ctlRequestion').attr('href');
+    if (reqHref) {
+      try {
+        replyUrl = resolveAllowedCcsUrl(reqHref, pageUrl);
+      } catch {
+        replyUrl = null;
+      }
+    }
+
+    const attachments = [];
+    const links = [];
+    const seenAttachments = new Set();
+    const seenLinks = new Set();
+
+    const $detailClone = $('#ctl00_ContentMain_ctlDetail').clone();
+    $detailClone
+      .find(
+        '#ctl00_ContentMain_ctlDetail_ctlHead, #ctl00_ContentMain_ctlDetail_ctlLinkArea, #ctl00_ContentMain_ctlDetail_ctlFooterPrevious, #ctl00_ContentMain_ctlDetail_ctlRequestion, script, style'
+      )
+      .remove();
+
+    $detailClone.find('a').each((_, el) => {
+      const href = $(el).attr('href');
+      const parsed = sanitizeExternalOrCcsHref(href, pageUrl);
+      if (!parsed) return;
+      const label = cleanText($(el).text()) || parsed.url;
+      if (/Storage\/|[?&]download=1/i.test(parsed.url)) {
+        if (!seenAttachments.has(parsed.url)) {
+          seenAttachments.add(parsed.url);
+          attachments.push({ name: label, url: parsed.url });
+        }
+      } else if (!seenLinks.has(parsed.url)) {
+        seenLinks.add(parsed.url);
+        links.push({ label, url: parsed.url, isExternal: parsed.isExternal });
+      }
+    });
+
+    const body = extractHtmlWithNewlines($, $detailClone);
+
+    return {
+      kind: 'inquiry',
+      renSeq: '',
+      subject,
+      sender,
+      courseName,
+      sentAt: '',
+      deadline: '',
+      status,
+      body: body || '本文は公式CCSから確認できます。',
+      links,
+      attachments,
+      replies: [],
+      replyUrl,
+      sourceUrl: pageUrl,
+    };
+  }
+
+  // Branch C: Generic fallback
+  const doc = extractCleanDocument(html, pageUrl);
+  return {
+    kind: 'message',
+    renSeq: '',
+    subject: doc.title || 'CCSメッセージ',
+    sender: 'CCS',
+    courseName: '',
+    sentAt: '',
+    deadline: '',
+    status: '',
+    body: doc.blocks.map((b) => b.text).join('\n\n') || 'メッセージ本文が見つかりませんでした。',
+    links: doc.actions
+      .filter((a) => a.url)
+      .slice(0, 10)
+      .map((a) => ({ label: a.label, url: a.url, isExternal: false })),
+    attachments: [],
+    replies: [],
+    replyUrl: null,
+    sourceUrl: pageUrl,
   };
 }

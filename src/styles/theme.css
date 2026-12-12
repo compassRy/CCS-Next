@@ -346,10 +346,10 @@ a {
   backdrop-filter: blur(22px);
   -webkit-backdrop-filter: blur(22px);
   border-radius: 26px;
-  padding: 6px;
+  padding: 5px;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 4px;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 2px;
   box-shadow: var(--shadow-nav);
 }
 
@@ -360,7 +360,7 @@ a {
   align-items: center;
   justify-content: center;
   gap: 3px;
-  padding: 9px 4px;
+  padding: 8px 2px;
   border-radius: 20px;
   color: var(--ink-muted);
   transition: color 0.22s ease;
@@ -380,9 +380,10 @@ a {
 }
 
 .nav-label {
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 600;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
 }
 
 .nav-badge {
@@ -395,8 +396,27 @@ a {
   background: var(--ink);
 }
 
-.nav-item.active .nav-badge {
+.nav-badge-count {
+  position: absolute;
+  top: 4px;
+  right: calc(50% - 20px);
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  background: var(--ink);
+  color: var(--inverted-ink);
+}
+
+.nav-item.active .nav-badge,
+.nav-item.active .nav-badge-count {
   background: var(--inverted-ink);
+  color: var(--inverted-bg);
 }
 
 /* Cards & Surfaces */
