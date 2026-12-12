@@ -11,7 +11,9 @@ import {
   X,
 } from 'lucide-react';
 import { MessageDetailContent } from './MessageDetailSheet';
+import { isRecentNotificationDate } from '../utils/dates';
 import type {
+  CcsMessageCounts,
   CcsMessageDetail,
   CcsMessageItem,
   CcsMessageListData,
@@ -23,6 +25,7 @@ interface MessagesViewProps {
   folder: MessageFolder;
   page: number;
   data: CcsMessageListData | null;
+  recentCounts?: CcsMessageCounts;
   loading: boolean;
   error: string | null;
   isLive: boolean;
@@ -53,6 +56,7 @@ export function MessagesView({
   folder,
   page,
   data,
+  recentCounts,
   loading,
   error,
   isLive,
@@ -71,15 +75,21 @@ export function MessagesView({
   onOpenLiveLink = () => {},
 }: MessagesViewProps) {
   const [query, setQuery] = useState('');
-  const [unreadOnly, setUnreadOnly] = useState(false);
+  const [recentOnly, setRecentOnly] = useState(false);
 
-  const counts = data?.counts || { all: 0, jugyou: 0, hitudoku: 0, soudan: 0, reply: 0 };
   const messages = data?.messages || [];
+  const counts: CcsMessageCounts = recentCounts || {
+    all: messages.filter((m) => isRecentNotificationDate(m.date, 3)).length,
+    jugyou: messages.filter((m) => m.category === '授業連絡' && isRecentNotificationDate(m.date, 3)).length,
+    hitudoku: messages.filter((m) => m.category === '必読情報' && isRecentNotificationDate(m.date, 3)).length,
+    soudan: messages.filter((m) => m.kind === 'inquiry' && isRecentNotificationDate(m.date, 3)).length,
+    reply: 0,
+  };
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return messages.filter((m) => {
-      if (unreadOnly && !m.unread) return false;
+      if (recentOnly && !isRecentNotificationDate(m.date, 3)) return false;
       if (!q) return true;
       return (
         m.subject.toLowerCase().includes(q) ||
@@ -88,7 +98,7 @@ export function MessagesView({
         m.category.toLowerCase().includes(q)
       );
     });
-  }, [messages, query, unreadOnly]);
+  }, [messages, query, recentOnly]);
 
   const composeUrl =
     data?.composeUrl || 'https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Top/TP10122.aspx?mode=add';
@@ -105,7 +115,7 @@ export function MessagesView({
         <div>
           {counts.all > 0 && (
             <div className="mono" style={{ fontSize: 10, letterSpacing: '0.06em', color: 'var(--ink-muted)' }}>
-              未読 {counts.all}件
+              新着 {counts.all}件
             </div>
           )}
           <h2 style={{ margin: '2px 0 0', fontSize: 22, fontWeight: 700, letterSpacing: '-0.02em' }}>
@@ -117,11 +127,11 @@ export function MessagesView({
           <motion.button
             type="button"
             whileTap={{ scale: 0.94 }}
-            onClick={() => setUnreadOnly((v) => !v)}
-            className={`tag ${unreadOnly ? 'tag-solid' : ''}`}
+            onClick={() => setRecentOnly((v) => !v)}
+            className={`tag ${recentOnly ? 'tag-solid' : ''}`}
             style={{ fontSize: 11, padding: '6px 10px' }}
           >
-            <span>未読のみ</span>
+            <span>新着のみ</span>
           </motion.button>
 
           {isLive && (
@@ -277,7 +287,7 @@ export function MessagesView({
                     className="card"
                     style={{ textAlign: 'center', padding: '32px 16px', color: 'var(--ink-muted)', fontSize: 13 }}
                   >
-                    {unreadOnly ? '未読のメッセージはありません。' : '該当するメッセージはありません。'}
+                    {recentOnly ? '新着のメッセージはありません。' : '該当するメッセージはありません。'}
                   </motion.div>
                 ) : (
                   filtered.map((msg) => {

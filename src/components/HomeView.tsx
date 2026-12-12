@@ -12,6 +12,7 @@ import {
   Mail,
 } from 'lucide-react';
 import { isDirectCcsSubmissionUrl } from '../utils/ccsLinks';
+import { isRecentNotificationDate } from '../utils/dates';
 import type {
   AppTab,
   AssignmentItem,
@@ -27,7 +28,7 @@ import type {
 interface HomeViewProps {
   portal: PortalPayload;
   todayKey: DayKey;
-  messageUnreadCount?: number;
+  recentMessageCount?: number;
   latestMessages?: CcsMessageItem[];
   onSelectCourse: (course: CourseItem) => void;
   onSelectNotice: (notice: NoticeItem) => void;
@@ -64,7 +65,7 @@ function alertLabel(type: ClassAlert['type']) {
 export function HomeView({
   portal,
   todayKey,
-  messageUnreadCount = 0,
+  recentMessageCount = 0,
   latestMessages = [],
   onSelectCourse,
   onSelectNotice,
@@ -653,9 +654,9 @@ export function HomeView({
           <div className="section-header">
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <span className="section-title">CCSメッセージ</span>
-              {messageUnreadCount > 0 && (
+              {recentMessageCount > 0 && (
                 <span className="tag tag-solid mono" style={{ fontSize: 10, padding: '2px 7px' }}>
-                  未読 {messageUnreadCount}
+                  新着 {recentMessageCount}件
                 </span>
               )}
             </div>
@@ -676,7 +677,7 @@ export function HomeView({
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                    {msg.unread && (
+                    {isRecentNotificationDate(msg.date, 3) && (
                       <span
                         style={{
                           width: 6,

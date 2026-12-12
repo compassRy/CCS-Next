@@ -14,6 +14,7 @@ import {
   Sun,
 } from 'lucide-react';
 import { isDirectCcsSubmissionUrl } from './utils/ccsLinks';
+import { isRecentNotificationDate } from './utils/dates';
 import { LoginScreen } from './components/LoginScreen';
 import { HomeView } from './components/HomeView';
 import { TimetableView } from './components/TimetableView';
@@ -522,17 +523,6 @@ export function App() {
     }
   };
 
-  const handleMarkAllRead = () => {
-    setPortal((prev) => {
-      if (!prev) return prev;
-      return {
-        ...prev,
-        notices: prev.notices.map((n) => ({ ...n, unread: false })),
-      };
-    });
-    showToast('すべて既読にしました');
-  };
-
   const handleOpenLiveLink = async (
     url?: string | null,
     postback?: PostbackAction | null
@@ -675,7 +665,6 @@ export function App() {
   };
 
   const todayKey = getTodayDayKey();
-  const unreadNoticeCount = portal ? portal.notices.filter((n) => n.unread).length : 0;
   const currentReaderDoc = readerHistory.length > 0 ? readerHistory[readerHistory.length - 1] : null;
 
   const activeMessagesData: CcsMessageListData | null = portal
@@ -686,14 +675,32 @@ export function App() {
     ? messagesCache['all:1'] || activeMessagesData
     : null;
 
-  const messageUnreadCount = allMessagesData ? allMessagesData.counts.all : 0;
   const latestMessages = allMessagesData ? allMessagesData.messages : [];
+  const recentMessageCount = latestMessages.filter((m) => isRecentNotificationDate(m.date, 3)).length;
+  const recentNoticeCount = portal
+    ? portal.notices.filter((n) => isRecentNotificationDate(n.date, 3)).length
+    : 0;
+  const recentFolderCounts = {
+    all: recentMessageCount,
+    jugyou: latestMessages.filter(
+      (m) => m.category === '授業連絡' && isRecentNotificationDate(m.date, 3)
+    ).length,
+    hitudoku: latestMessages.filter(
+      (m) => m.category === '必読情報' && isRecentNotificationDate(m.date, 3)
+    ).length,
+    soudan: (messagesCache['soudan:1']?.messages || []).filter((m) =>
+      isRecentNotificationDate(m.date, 3)
+    ).length,
+    reply: (messagesCache['reply:1']?.messages || []).filter((m) =>
+      isRecentNotificationDate(m.date, 3)
+    ).length,
+  };
 
   const navTabs: { id: AppTab; label: string; icon: typeof Home; hasBadge?: boolean; badgeCount?: number }[] = [
     { id: 'home', label: 'ホーム', icon: Home },
     { id: 'timetable', label: '時間割', icon: CalendarDays },
-    { id: 'messages', label: 'メッセージ', icon: Mail, badgeCount: messageUnreadCount },
-    { id: 'notices', label: 'お知らせ', icon: Bell, hasBadge: unreadNoticeCount > 0 },
+    { id: 'messages', label: 'メッセージ', icon: Mail, badgeCount: recentMessageCount },
+    { id: 'notices', label: 'お知らせ', icon: Bell, badgeCount: recentNoticeCount },
     { id: 'portal', label: 'メニュー', icon: LayoutGrid },
   ];
 
@@ -942,7 +949,7 @@ export function App() {
                           <HomeView
                             portal={portal}
                             todayKey={todayKey}
-                            messageUnreadCount={messageUnreadCount}
+                            recentMessageCount={recentMessageCount}
                             latestMessages={latestMessages}
                             onSelectCourse={handleOpenCourse}
                             onSelectNotice={handleSelectNotice}
@@ -981,6 +988,7 @@ export function App() {
                             folder={messageFolder}
                             page={messagePage}
                             data={activeMessagesData}
+                            recentCounts={recentFolderCounts}
                             loading={messagesLoading}
                             error={messagesError}
                             isLive
@@ -1027,7 +1035,6 @@ export function App() {
                           <NoticesView
                             notices={portal.notices}
                             onSelectNotice={handleSelectNotice}
-                            onMarkAllRead={handleMarkAllRead}
                           />
                         </motion.div>
                       ) : activeTab === 'portal' ? (

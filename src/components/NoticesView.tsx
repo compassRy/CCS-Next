@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { CheckCheck, Paperclip, Search, X } from 'lucide-react';
+import { Paperclip, Search, X } from 'lucide-react';
+import { isRecentNotificationDate } from '../utils/dates';
 import type { NoticeItem } from '../types';
 
 interface NoticesViewProps {
   notices: NoticeItem[];
   onSelectNotice: (notice: NoticeItem) => void;
-  onMarkAllRead: () => void;
 }
 
 type CategoryFilter = 'all' | NoticeItem['category'];
@@ -32,15 +32,17 @@ function categoryLabel(cat: NoticeItem['category']) {
   }
 }
 
-export function NoticesView({ notices, onSelectNotice, onMarkAllRead }: NoticesViewProps) {
+export function NoticesView({ notices, onSelectNotice }: NoticesViewProps) {
   const [filter, setFilter] = useState<CategoryFilter>('all');
   const [query, setQuery] = useState('');
+  const [recentOnly, setRecentOnly] = useState(false);
 
-  const unreadCount = notices.filter((n) => n.unread).length;
+  const recentCount = notices.filter((n) => isRecentNotificationDate(n.date, 3)).length;
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return notices.filter((n) => {
+      if (recentOnly && !isRecentNotificationDate(n.date, 3)) return false;
       if (filter !== 'all' && n.category !== filter) return false;
       if (!q) return true;
       return (
@@ -49,7 +51,7 @@ export function NoticesView({ notices, onSelectNotice, onMarkAllRead }: NoticesV
         n.sender.toLowerCase().includes(q)
       );
     });
-  }, [notices, filter, query]);
+  }, [notices, filter, query, recentOnly]);
 
   return (
     <motion.div
@@ -61,9 +63,9 @@ export function NoticesView({ notices, onSelectNotice, onMarkAllRead }: NoticesV
       {/* Header */}
       <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12 }}>
         <div>
-          {unreadCount > 0 && (
+          {recentCount > 0 && (
             <div className="mono" style={{ fontSize: 10, letterSpacing: '0.06em', color: 'var(--ink-muted)' }}>
-              未読 {unreadCount}件
+              新着 {recentCount}件
             </div>
           )}
           <h2 style={{ margin: '2px 0 0', fontSize: 22, fontWeight: 700, letterSpacing: '-0.02em' }}>
@@ -71,18 +73,15 @@ export function NoticesView({ notices, onSelectNotice, onMarkAllRead }: NoticesV
           </h2>
         </div>
 
-        {unreadCount > 0 && (
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.94 }}
-            onClick={onMarkAllRead}
-            className="tag"
-            style={{ fontSize: 11, padding: '6px 11px' }}
-          >
-            <CheckCheck size={13} />
-            <span>すべて既読</span>
-          </motion.button>
-        )}
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.94 }}
+          onClick={() => setRecentOnly((v) => !v)}
+          className={`tag ${recentOnly ? 'tag-solid' : ''}`}
+          style={{ fontSize: 11, padding: '6px 11px' }}
+        >
+          <span>新着のみ</span>
+        </motion.button>
       </div>
 
       {/* Search Bar */}
@@ -195,7 +194,7 @@ export function NoticesView({ notices, onSelectNotice, onMarkAllRead }: NoticesV
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-                    {notice.unread && (
+                    {isRecentNotificationDate(notice.date, 3) && (
                       <span
                         style={{
                           width: 7,
