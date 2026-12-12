@@ -1,16 +1,17 @@
-import { ArrowLeft, ExternalLink, FileText, Loader2, Paperclip, X } from 'lucide-react';
+import { motion } from 'framer-motion';
+import {
+  ArrowLeft,
+  Clock,
+  ExternalLink,
+  FileText,
+  Loader2,
+  MapPin,
+  Paperclip,
+  User,
+  X,
+} from 'lucide-react';
 import { BottomSheet } from './BottomSheet';
-import type { CleanDocument, CourseItem, DayKey, NoticeItem, PostbackAction } from '../types';
-
-const DAY_LABELS: Record<DayKey, string> = {
-  mon: '月曜',
-  tue: '火曜',
-  wed: '水曜',
-  thu: '木曜',
-  fri: '金曜',
-  sat: '土曜',
-  sun: '日曜',
-};
+import type { CleanDocument, CourseItem, NoticeItem, PostbackAction } from '../types';
 
 export function CourseDetailSheet({
   course,
@@ -26,147 +27,156 @@ export function CourseDetailSheet({
   return (
     <BottomSheet open={Boolean(course)} onClose={onClose}>
       {course && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
           <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
             <div>
-              <div className="tabular" style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
-                {DAY_LABELS[course.day]} {course.period}限（{course.startTime}–{course.endTime}）
+              <div className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
+                {course.code} · {course.period}限 ({course.startTime}–{course.endTime})
               </div>
-              <h3 style={{ margin: '3px 0 0', fontSize: 19, fontWeight: 700, lineHeight: 1.35 }}>
+              <h3 style={{ margin: '4px 0 0', fontSize: 20, fontWeight: 700, letterSpacing: '-0.02em' }}>
                 {course.title}
               </h3>
             </div>
             <button type="button" className="icon-btn" onClick={onClose} aria-label="閉じる">
-              <X size={17} />
+              <X size={16} />
             </button>
           </div>
 
           {course.statusNote && (
             <div
-              className={course.status === 'cancelled' ? 'badge-danger' : 'badge-warn'}
               style={{
-                padding: '8px 12px',
-                borderRadius: 8,
-                fontSize: 12.5,
-                whiteSpace: 'normal',
+                padding: '10px 14px',
+                borderRadius: 14,
+                background: 'var(--inverted-bg)',
+                color: 'var(--inverted-ink)',
+                fontSize: 12,
+                fontWeight: 600,
               }}
             >
               {course.statusNote}
             </div>
           )}
 
-          <div className="hairline" />
-
-          <dl style={{ margin: 0, display: 'flex', flexDirection: 'column' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '9px 0', fontSize: 13.5 }}>
-              <dt style={{ color: 'var(--ink-muted)' }}>教室</dt>
-              <dd style={{ margin: 0, fontWeight: 600 }}>{course.room}</dd>
-            </div>
-            <div className="hairline" />
-            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '9px 0', fontSize: 13.5 }}>
-              <dt style={{ color: 'var(--ink-muted)' }}>担当教員</dt>
-              <dd style={{ margin: 0, fontWeight: 600 }}>{course.instructor}</dd>
-            </div>
-            {course.credits > 0 && (
-              <>
-                <div className="hairline" />
-                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '9px 0', fontSize: 13.5 }}>
-                  <dt style={{ color: 'var(--ink-muted)' }}>単位</dt>
-                  <dd className="tabular" style={{ margin: 0, fontWeight: 600 }}>{course.credits}単位</dd>
-                </div>
-              </>
-            )}
-            {course.totalSessions > 0 && (
-              <>
-                <div className="hairline" />
-                <div style={{ padding: '10px 0', display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5 }}>
-                    <dt style={{ color: 'var(--ink-muted)' }}>出席状況</dt>
-                    <dd className="tabular" style={{ margin: 0, fontWeight: 600 }}>
-                      {course.attendedCount}/{course.totalSessions}回（{course.attendanceRate}%）
-                    </dd>
-                  </div>
-                  <div style={{ height: 4, borderRadius: 99, background: 'var(--bg-muted)', overflow: 'hidden' }}>
-                    <div
-                      style={{
-                        height: '100%',
-                        width: `${course.attendanceRate}%`,
-                        background: 'var(--accent)',
-                        borderRadius: 99,
-                      }}
-                    />
-                  </div>
-                </div>
-              </>
-            )}
-          </dl>
-
-          {course.syllabusSummary && (
-            <>
-              <div className="hairline" />
-              <div>
-                <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--ink-muted)', marginBottom: 4 }}>
-                  授業概要
-                </div>
-                <p style={{ margin: 0, fontSize: 13, color: 'var(--ink-secondary)', lineHeight: 1.65 }}>
-                  {course.syllabusSummary}
-                </p>
+          {/* Meta Grid */}
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: '1fr 1fr',
+              gap: 8,
+            }}
+          >
+            <div className="card" style={{ padding: '12px 14px' }}>
+              <div style={{ fontSize: 10, color: 'var(--ink-muted)', display: 'flex', alignItems: 'center', gap: 4 }}>
+                <MapPin size={11} /> 教室
               </div>
-            </>
+              <div style={{ fontSize: 13, fontWeight: 600, marginTop: 4 }}>
+                {course.campus} {course.room}
+              </div>
+            </div>
+
+            <div className="card" style={{ padding: '12px 14px' }}>
+              <div style={{ fontSize: 10, color: 'var(--ink-muted)', display: 'flex', alignItems: 'center', gap: 4 }}>
+                <User size={11} /> 担当教員
+              </div>
+              <div style={{ fontSize: 13, fontWeight: 600, marginTop: 4 }}>{course.instructor}</div>
+            </div>
+          </div>
+
+          {/* Attendance */}
+          {course.totalSessions > 0 && (
+            <div className="card" style={{ padding: 14 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 8 }}>
+                <span style={{ fontWeight: 600 }}>出席状況</span>
+                <span className="mono">
+                  {course.attendedCount}/{course.totalSessions}回 ({course.attendanceRate}%)
+                </span>
+              </div>
+              <div style={{ height: 6, borderRadius: 99, background: 'var(--bg-muted)', overflow: 'hidden' }}>
+                <motion.div
+                  initial={{ width: 0 }}
+                  animate={{ width: `${course.attendanceRate}%` }}
+                  transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+                  style={{ height: '100%', background: 'var(--ink)', borderRadius: 99 }}
+                />
+              </div>
+            </div>
           )}
 
-          {course.materials.length > 0 && (
-            <>
-              <div className="hairline" />
-              <div>
-                <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--ink-muted)', marginBottom: 6 }}>
-                  配布資料
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  {course.materials.map((mat) => (
-                    <button
-                      key={mat.id}
-                      type="button"
-                      onClick={() => onNotify(`「${mat.title}」はログイン後にダウンロードできます`)}
-                      className="list-row list-row-interactive"
-                      style={{ padding: '9px 4px', borderRadius: 8 }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-                        <FileText size={15} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
-                        <span
-                          style={{
-                            fontSize: 13,
-                            fontWeight: 500,
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
-                          }}
-                        >
-                          {mat.title}
-                        </span>
-                      </div>
-                      <span className="tabular" style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>
-                        {mat.date}
-                      </span>
-                    </button>
-                  ))}
-                </div>
+          {/* Syllabus Summary */}
+          {course.syllabusSummary && (
+            <div>
+              <div className="section-title" style={{ marginBottom: 6 }}>
+                シラバス概要
               </div>
-            </>
+              <p style={{ margin: 0, fontSize: 13, color: 'var(--ink-secondary)', lineHeight: 1.65 }}>
+                {course.syllabusSummary}
+              </p>
+            </div>
           )}
 
           {(course.url || course.postback) && onOpenLive && (
-            <button
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.98 }}
               className="btn-primary"
               onClick={() => {
                 onClose();
                 onOpenLive(course.url, course.postback);
               }}
             >
-              <span>CCS2で授業ページを開く</span>
+              <span>CCS2 でこの授業ページを開く</span>
               <ExternalLink size={15} />
-            </button>
+            </motion.button>
+          )}
+
+          {/* Materials */}
+          {course.materials.length > 0 && (
+            <div>
+              <div className="section-title" style={{ marginBottom: 8 }}>
+                配布資料
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {course.materials.map((mat) => (
+                  <motion.button
+                    key={mat.id}
+                    type="button"
+                    whileTap={{ scale: 0.985 }}
+                    onClick={() => onNotify(`「${mat.title}」はライブCCS2ログイン後にダウンロードできます`)}
+                    className="card card-interactive"
+                    style={{
+                      padding: '12px 14px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 10,
+                      width: '100%',
+                      textAlign: 'left',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                      <FileText size={15} style={{ flexShrink: 0 }} />
+                      <div style={{ minWidth: 0 }}>
+                        <div
+                          style={{
+                            fontSize: 13,
+                            fontWeight: 600,
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {mat.title}
+                        </div>
+                        <div className="mono" style={{ fontSize: 10, color: 'var(--ink-muted)' }}>
+                          {mat.type} · {mat.date}
+                        </div>
+                      </div>
+                    </div>
+                    <ExternalLink size={14} color="var(--ink-muted)" />
+                  </motion.button>
+                ))}
+              </div>
+            </div>
           )}
         </div>
       )}
@@ -186,17 +196,20 @@ export function NoticeDetailSheet({
   return (
     <BottomSheet open={Boolean(notice)} onClose={onClose}>
       {notice && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
             <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4, fontSize: 12, color: 'var(--ink-muted)' }}>
-                <span className="tabular">{notice.date}</span>
-                <span>{notice.sender}</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+                <span className="tag mono" style={{ fontSize: 10 }}>
+                  <Clock size={10} />
+                  {notice.date}
+                </span>
+                <span style={{ fontSize: 11, color: 'var(--ink-muted)' }}>{notice.sender}</span>
               </div>
-              <h3 style={{ margin: 0, fontSize: 17.5, fontWeight: 700, lineHeight: 1.4 }}>{notice.title}</h3>
+              <h3 style={{ margin: 0, fontSize: 18, fontWeight: 700, lineHeight: 1.4 }}>{notice.title}</h3>
             </div>
             <button type="button" className="icon-btn" onClick={onClose} aria-label="閉じる">
-              <X size={17} />
+              <X size={16} />
             </button>
           </div>
 
@@ -205,7 +218,7 @@ export function NoticeDetailSheet({
           <div
             style={{
               fontSize: 13.5,
-              lineHeight: 1.75,
+              lineHeight: 1.8,
               color: 'var(--ink-secondary)',
               whiteSpace: 'pre-line',
             }}
@@ -214,21 +227,22 @@ export function NoticeDetailSheet({
           </div>
 
           {notice.attachments && notice.attachments.length > 0 && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--ink-muted)' }}>添付ファイル</div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div className="section-title">添付ファイル</div>
               {notice.attachments.map((file) => (
                 <div
                   key={file}
+                  className="card"
                   style={{
-                    padding: '8px 0',
+                    padding: '11px 14px',
                     display: 'flex',
                     alignItems: 'center',
                     gap: 8,
-                    fontSize: 13,
-                    fontWeight: 500,
+                    fontSize: 12,
+                    fontWeight: 600,
                   }}
                 >
-                  <Paperclip size={14} color="var(--ink-muted)" />
+                  <Paperclip size={14} />
                   <span>{file}</span>
                 </div>
               ))}
@@ -236,17 +250,18 @@ export function NoticeDetailSheet({
           )}
 
           {(notice.url || notice.postback) && (
-            <button
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.98 }}
               className="btn-primary"
               onClick={() => {
                 onClose();
                 onOpenLive(notice.url, notice.postback);
               }}
             >
-              <span>CCS2で本文を開く</span>
+              <span>CCS2 ページ本文を読み込む</span>
               <ExternalLink size={15} />
-            </button>
+            </motion.button>
           )}
         </div>
       )}
@@ -273,46 +288,48 @@ export function LiveReaderSheet({
 }) {
   return (
     <BottomSheet open={open} onClose={onClose}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
             {canGoBack && (
               <button type="button" className="icon-btn" onClick={onBack} aria-label="戻る">
-                <ArrowLeft size={17} />
+                <ArrowLeft size={16} />
               </button>
             )}
-            <div
-              style={{
-                fontSize: 16,
-                fontWeight: 700,
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              {document?.title || '読み込み中'}
+            <div style={{ minWidth: 0 }}>
+              <div
+                style={{
+                  fontSize: 15,
+                  fontWeight: 700,
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {document?.title || '読み込み中...'}
+              </div>
             </div>
           </div>
 
           <button type="button" className="icon-btn" onClick={onClose} aria-label="閉じる">
-            <X size={17} />
+            <X size={16} />
           </button>
         </div>
 
         <div className="hairline" />
 
         {loading ? (
-          <div style={{ padding: '40px 0', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
-            <Loader2 size={20} className="spin" />
-            <span style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
-              読み込み中...
+          <div style={{ padding: '44px 0', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
+            <Loader2 size={22} className="spin" />
+            <span className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
+              CCS2からページを取得中...
             </span>
           </div>
         ) : document ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             {document.blocks.map((block, i) =>
               block.type === 'heading' ? (
-                <h4 key={i} style={{ margin: '4px 0 0', fontSize: 14.5, fontWeight: 700 }}>
+                <h4 key={i} style={{ margin: '4px 0 0', fontSize: 15, fontWeight: 700 }}>
                   {block.text}
                 </h4>
               ) : (
@@ -336,12 +353,7 @@ export function LiveReaderSheet({
                                 <button
                                   type="button"
                                   onClick={() => onNavigate(cell.url, cell.postback)}
-                                  style={{
-                                    color: 'var(--accent-ink)',
-                                    textDecoration: 'underline',
-                                    textAlign: 'left',
-                                    fontWeight: 600,
-                                  }}
+                                  style={{ textDecoration: 'underline', textAlign: 'left', fontWeight: 600 }}
                                 >
                                   {cell.text || '開く'}
                                 </button>
@@ -360,18 +372,19 @@ export function LiveReaderSheet({
 
             {document.actions.length > 0 && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 4 }}>
-                <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--ink-muted)' }}>ページ内リンク</div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                <div className="section-title">ページ内リンク・操作</div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                   {document.actions.slice(0, 24).map((act, idx) => (
-                    <button
+                    <motion.button
                       key={`${act.label}-${idx}`}
                       type="button"
+                      whileTap={{ scale: 0.96 }}
                       onClick={() => onNavigate(act.url, act.postback)}
-                      className="badge-neutral"
-                      style={{ padding: '6px 10px', fontSize: 12.5 }}
+                      className="tag"
+                      style={{ padding: '7px 12px', fontSize: 12 }}
                     >
                       {act.label}
-                    </button>
+                    </motion.button>
                   ))}
                 </div>
               </div>
@@ -379,7 +392,7 @@ export function LiveReaderSheet({
           </div>
         ) : (
           <div style={{ padding: '24px 0', fontSize: 13, color: 'var(--ink-muted)', textAlign: 'center' }}>
-            表示できる内容がありません。
+            表示できるコンテンツがありません。
           </div>
         )}
       </div>

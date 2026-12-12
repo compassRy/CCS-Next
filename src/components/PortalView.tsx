@@ -1,11 +1,25 @@
 import { useMemo } from 'react';
-import { ChevronRight, ExternalLink, LogOut } from 'lucide-react';
+import { motion } from 'framer-motion';
+import {
+  ChevronRight,
+  Copy,
+  ExternalLink,
+  LogOut,
+  Moon,
+  Sun,
+  Sliders,
+  Globe,
+  FileCode2,
+  Sparkles,
+} from 'lucide-react';
 import type { MenuLinkItem, PortalPayload, ThemeMode } from '../types';
 
 interface PortalViewProps {
   portal: PortalPayload;
   theme: ThemeMode;
+  reducedMotion: boolean;
   onToggleTheme: () => void;
+  onToggleMotion: () => void;
   onOpenMenuLink: (item: MenuLinkItem) => void;
   onOpenCurrentLiveDoc: () => void;
   onCopyDiagnostics?: () => void;
@@ -15,7 +29,9 @@ interface PortalViewProps {
 export function PortalView({
   portal,
   theme,
+  reducedMotion,
   onToggleTheme,
+  onToggleMotion,
   onOpenMenuLink,
   onOpenCurrentLiveDoc,
   onCopyDiagnostics,
@@ -36,167 +52,310 @@ export function PortalView({
   const remaining = Math.max(0, required - earned);
   const inProgress = portal.profile.inProgressCredits;
   const progress = Math.min(1, required > 0 ? earned / required : 0);
+  const radius = 35;
+  const circumference = 2 * Math.PI * radius;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      {/* Profile & Graduation Credits Card */}
-      <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div>
-          <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
-            <div style={{ fontSize: 17, fontWeight: 700 }}>{portal.profile.name}</div>
-            <span className="tabular" style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.25 }}
+      style={{ display: 'flex', flexDirection: 'column', gap: 20 }}
+    >
+      {/* Header */}
+      <div>
+        <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: '-0.02em' }}>
+          メニュー
+        </h2>
+      </div>
+
+      {/* Profile + Animated Credits Ring Card */}
+      <div className="card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
+        <div style={{ minWidth: 0, flex: 1 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            {portal.mode === 'demo' && (
+              <span className="tag tag-solid mono" style={{ fontSize: 10 }}>
+                DEMO
+              </span>
+            )}
+            <span className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
               {portal.profile.loginId}
             </span>
           </div>
+          <div style={{ fontSize: 18, fontWeight: 700, marginTop: 8 }}>{portal.profile.name}</div>
           {portal.profile.department && (
-            <div style={{ fontSize: 12.5, color: 'var(--ink-secondary)', marginTop: 2 }}>
+            <div style={{ fontSize: 12, color: 'var(--ink-secondary)', marginTop: 2 }}>
               {portal.profile.department}
+            </div>
+          )}
+          {(portal.profile.gpa !== undefined || portal.profile.earnedCredits !== undefined) && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 3, marginTop: 8 }}>
+              {portal.profile.gpa !== undefined && (
+                <div className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
+                  GPA <strong style={{ color: 'var(--ink)' }}>{portal.profile.gpa.toFixed(2)}</strong>
+                  {portal.profile.earnedCredits !== undefined && (
+                    <span> · 卒業まであと {remaining}単位</span>
+                  )}
+                </div>
+              )}
+              {portal.profile.earnedCredits !== undefined && (
+                <div style={{ fontSize: 11.5, color: 'var(--ink-secondary)' }}>
+                  修得 <strong className="mono" style={{ color: 'var(--ink)' }}>{earned}</strong> /{' '}
+                  <span className="mono">{required}</span>単位
+                  {typeof inProgress === 'number' && inProgress > 0 && (
+                    <span style={{ color: 'var(--ink-muted)' }}>（履修中 {inProgress}単位）</span>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </div>
 
-        {(portal.profile.earnedCredits !== undefined || portal.profile.gpa !== undefined) && (
-          <>
-            <div className="hairline" />
-            {portal.profile.earnedCredits !== undefined && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', fontSize: 13 }}>
-                  <span style={{ fontWeight: 600 }}>卒業単位</span>
-                  <span className="tabular">
-                    <strong>{Math.round(progress * 100)}%</strong>
-                    <span style={{ color: 'var(--ink-secondary)', marginLeft: 6, fontSize: 12 }}>
-                      {earned} / {required}単位
-                    </span>
-                  </span>
-                </div>
-                <div style={{ height: 6, borderRadius: 99, background: 'var(--bg-muted)', overflow: 'hidden' }}>
-                  <div
-                    style={{
-                      height: '100%',
-                      width: `${Math.round(progress * 100)}%`,
-                      background: 'var(--accent)',
-                      borderRadius: 99,
-                    }}
-                  />
-                </div>
+        {portal.profile.earnedCredits !== undefined && (
+          <div
+            aria-label={`卒業単位の達成率 ${Math.round(progress * 100)}%（修得 ${earned} / ${required}単位）`}
+            style={{ position: 'relative', width: 84, height: 84, flexShrink: 0, display: 'grid', placeItems: 'center' }}
+          >
+            <svg width="84" height="84" viewBox="0 0 84 84" style={{ transform: 'rotate(-90deg)' }}>
+              <circle
+                cx="42"
+                cy="42"
+                r={radius}
+                fill="none"
+                stroke="var(--bg-muted)"
+                strokeWidth="5.5"
+              />
+              <motion.circle
+                cx="42"
+                cy="42"
+                r={radius}
+                fill="none"
+                stroke="var(--ink)"
+                strokeWidth="5.5"
+                strokeLinecap="round"
+                strokeDasharray={circumference}
+                initial={{ strokeDashoffset: circumference }}
+                animate={{ strokeDashoffset: circumference * (1 - progress) }}
+                transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
+              />
+            </svg>
+            <div style={{ position: 'absolute', textAlign: 'center', lineHeight: 1.15 }}>
+              <div className="mono" style={{ fontSize: 14.5, fontWeight: 700 }}>
+                {Math.round(progress * 100)}%
               </div>
-            )}
-
-            <div className="tabular" style={{ fontSize: 12, color: 'var(--ink-secondary)' }}>
-              {[
-                portal.profile.earnedCredits !== undefined ? `あと ${remaining}単位` : null,
-                typeof inProgress === 'number' && inProgress > 0 ? `履修中 ${inProgress}単位` : null,
-                portal.profile.gpa !== undefined ? `GPA ${portal.profile.gpa.toFixed(2)}` : null,
-              ]
-                .filter(Boolean)
-                .join(' · ')}
+              <div style={{ fontSize: 9.5, fontWeight: 600, color: 'var(--ink-muted)', marginTop: 2 }}>
+                卒業単位
+              </div>
             </div>
-          </>
+          </div>
         )}
       </div>
 
+      {/* Live Document Reader Button when connected to real CCS2 */}
+      {portal.mode === 'live' && portal.cleanDocument && (
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.985 }}
+          onClick={onOpenCurrentLiveDoc}
+          className="hero-card dot-surface-inverted"
+          style={{
+            padding: '16px 18px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            textAlign: 'left',
+            width: '100%',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <FileCode2 size={18} />
+            <div>
+              <div style={{ fontSize: 13, fontWeight: 700 }}>CCS2 トップページを開く</div>
+              <div style={{ fontSize: 11, color: 'var(--inverted-muted)', marginTop: 2 }}>
+                ポータル本文をこのまま表示
+              </div>
+            </div>
+          </div>
+          <ChevronRight size={16} />
+        </motion.button>
+      )}
+
       {/* Grouped CCS2 Portal Menu Links */}
-      {groupedMenus.map(([section, items], sectionIdx) => (
+      {groupedMenus.map(([section, items]) => (
         <section key={section}>
           <div className="section-header">
             <span className="section-title">{section}</span>
+            <span className="mono" style={{ fontSize: 10, color: 'var(--ink-muted)' }}>
+              {items.length}
+            </span>
           </div>
 
-          <div className="group-card">
-            {portal.mode === 'live' && portal.cleanDocument && sectionIdx === 0 && (
-              <>
-                <button
-                  type="button"
-                  onClick={onOpenCurrentLiveDoc}
-                  className="list-row list-row-interactive"
-                >
-                  <span style={{ fontSize: 13.5, fontWeight: 600 }}>CCS2 トップページを開く</span>
-                  <ChevronRight size={15} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
-                </button>
-                <div className="hairline" />
-              </>
-            )}
-
+          <div className="card" style={{ padding: 6 }}>
             {items.map((item, idx) => (
               <div key={item.id}>
-                <button
+                <motion.button
                   type="button"
+                  whileTap={{ scale: 0.985 }}
                   onClick={() => onOpenMenuLink(item)}
-                  className="list-row list-row-interactive"
+                  style={{
+                    width: '100%',
+                    padding: '13px 12px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    textAlign: 'left',
+                    borderRadius: 12,
+                  }}
                 >
                   <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: 13.5, fontWeight: 500 }}>{item.label}</div>
+                    <div style={{ fontSize: 13.5, fontWeight: 600 }}>{item.label}</div>
                     {item.description && (
-                      <div style={{ fontSize: 11.5, color: 'var(--ink-muted)', marginTop: 2 }}>
+                      <div style={{ fontSize: 11, color: 'var(--ink-muted)', marginTop: 2 }}>
                         {item.description}
                       </div>
                     )}
                   </div>
                   <ChevronRight size={15} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
-                </button>
-                {idx < items.length - 1 && <div className="hairline" />}
+                </motion.button>
+                {idx < items.length - 1 && (
+                  <div className="hairline" style={{ margin: '0 12px', width: 'auto' }} />
+                )}
               </div>
             ))}
           </div>
         </section>
       ))}
 
-      {/* Settings */}
+      {/* App Preferences */}
       <section>
         <div className="section-header">
           <span className="section-title">設定</span>
         </div>
 
-        <div className="group-card">
-          <button
+        <div className="card" style={{ padding: 6 }}>
+          <motion.button
             type="button"
+            whileTap={{ scale: 0.985 }}
             onClick={onToggleTheme}
-            className="list-row list-row-interactive"
+            style={{
+              width: '100%',
+              padding: '13px 12px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+            }}
           >
-            <span style={{ fontSize: 13.5, fontWeight: 500 }}>ダークモード</span>
-            <span style={{ fontSize: 12.5, color: 'var(--ink-muted)', fontWeight: 600 }}>
-              {theme === 'dark' ? 'オン' : 'オフ'}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
+              {theme === 'light' ? <Sun size={16} /> : <Moon size={16} />}
+              <div style={{ textAlign: 'left' }}>
+                <div style={{ fontSize: 13.5, fontWeight: 600 }}>外観テーマ</div>
+                <div style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
+                  {theme === 'light' ? 'ライト（白基調）' : 'ダーク（黒基調）'}
+                </div>
+              </div>
+            </div>
+            <span className="tag mono" style={{ fontSize: 10 }}>
+              {theme === 'light' ? 'LIGHT' : 'DARK'}
             </span>
-          </button>
+          </motion.button>
 
-          <div className="hairline" />
+          <div className="hairline" style={{ margin: '0 12px', width: 'auto' }} />
+
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.985 }}
+            onClick={onToggleMotion}
+            style={{
+              width: '100%',
+              padding: '13px 12px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
+              <Sliders size={16} />
+              <div style={{ textAlign: 'left' }}>
+                <div style={{ fontSize: 13.5, fontWeight: 600 }}>アニメーション強度</div>
+                <div style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
+                  {reducedMotion ? '控えめ（省モーション）' : 'フルアニメーション（標準）'}
+                </div>
+              </div>
+            </div>
+            <span className="tag mono" style={{ fontSize: 10 }}>
+              {reducedMotion ? 'CALM' : 'DYNAMIC'}
+            </span>
+          </motion.button>
+
+          {portal.mode === 'live' && onCopyDiagnostics && (
+            <>
+              <div className="hairline" style={{ margin: '0 12px', width: 'auto' }} />
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.985 }}
+                onClick={onCopyDiagnostics}
+                style={{
+                  width: '100%',
+                  padding: '13px 12px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 11, textAlign: 'left' }}>
+                  <Copy size={16} />
+                  <div>
+                    <div style={{ fontSize: 13.5, fontWeight: 600 }}>CCS2 構造診断データをコピー</div>
+                    <div style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
+                      時間割や表示が崩れるときの解析用・パスワードは含まれません
+                    </div>
+                  </div>
+                </div>
+                <ChevronRight size={15} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
+              </motion.button>
+            </>
+          )}
+
+          <div className="hairline" style={{ margin: '0 12px', width: 'auto' }} />
 
           <a
             href="https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Login/LOGINCCS.aspx"
             target="_blank"
             rel="noreferrer"
-            className="list-row list-row-interactive"
+            style={{
+              width: '100%',
+              padding: '13px 12px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+            }}
           >
-            <span style={{ fontSize: 13.5, fontWeight: 500 }}>公式CCS2をブラウザで開く</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
+              <Globe size={16} />
+              <div>
+                <div style={{ fontSize: 13.5, fontWeight: 600 }}>公式CCS2をブラウザで開く</div>
+                <div className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
+                  ccs2.ngu.ac.jp
+                </div>
+              </div>
+            </div>
             <ExternalLink size={15} color="var(--ink-muted)" />
           </a>
         </div>
       </section>
 
-      <button
+      {/* Logout / Switch Mode */}
+      <motion.button
         type="button"
+        whileTap={{ scale: 0.98 }}
         onClick={onLogout}
         className="btn-secondary"
+        style={{ marginBottom: 8 }}
       >
-        <LogOut size={15} />
-        <span>{portal.mode === 'demo' ? 'ログイン画面へ戻る' : 'ログアウト'}</span>
-      </button>
-
-      {portal.mode === 'live' && onCopyDiagnostics && (
-        <button
-          type="button"
-          onClick={onCopyDiagnostics}
-          style={{
-            fontSize: 12,
-            color: 'var(--ink-muted)',
-            textAlign: 'center',
-            padding: '2px 0 6px',
-            textDecoration: 'underline',
-          }}
-        >
-          表示の不具合を報告する（構造データコピー）
-        </button>
-      )}
-    </div>
+        {portal.mode === 'demo' ? <Sparkles size={15} /> : <LogOut size={15} />}
+        <span>{portal.mode === 'demo' ? 'デモを終了してログイン画面へ' : 'ログアウト'}</span>
+      </motion.button>
+    </motion.div>
   );
 }

@@ -1,4 +1,16 @@
-import { Check, ChevronRight } from 'lucide-react';
+import { motion } from 'framer-motion';
+import {
+  ArrowUpRight,
+  ChevronRight,
+  Clock,
+  ExternalLink,
+  MapPin,
+  User,
+  Check,
+  Radio,
+  FileText,
+  Sparkles,
+} from 'lucide-react';
 import type {
   AssignmentItem,
   ClassAlert,
@@ -20,6 +32,23 @@ interface HomeViewProps {
   onOpenLiveLink: (url?: string | null, postback?: { eventTarget: string; eventArgument: string } | null) => void;
 }
 
+const stagger = {
+  hidden: { opacity: 0 },
+  visible: {
+    opacity: 1,
+    transition: { staggerChildren: 0.055 },
+  },
+};
+
+const fadeUp = {
+  hidden: { opacity: 0, y: 14 },
+  visible: {
+    opacity: 1,
+    y: 0,
+    transition: { type: 'spring' as const, stiffness: 320, damping: 28 },
+  },
+};
+
 function alertLabel(type: ClassAlert['type']) {
   if (type === 'cancel') return '休講';
   if (type === 'makeup') return '補講';
@@ -38,7 +67,7 @@ export function HomeView({
 }: HomeViewProps) {
   const now = new Date();
   const weekdaysJa = ['日', '月', '火', '水', '木', '金', '土'];
-  const dateLabel = `${now.getMonth() + 1}月${now.getDate()}日（${weekdaysJa[now.getDay()]}）`;
+  const dateTag = `${now.getMonth() + 1}月${now.getDate()}日（${weekdaysJa[now.getDay()]}）`;
 
   const todayCourses = portal.courses
     .filter((c) => c.day === todayKey)
@@ -68,258 +97,381 @@ export function HomeView({
   const pendingSurveys = (portal.surveys || []).filter((s) => !s.completed);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      {/* Header Date & Student Name */}
-      <section style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+    <motion.div
+      variants={stagger}
+      initial="hidden"
+      animate="visible"
+      style={{ display: 'flex', flexDirection: 'column', gap: 22 }}
+    >
+      {/* Masthead Greeting */}
+      <motion.section variants={fadeUp} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
         <div
-          className="tabular"
+          className="mono"
           style={{
-            fontSize: 12.5,
+            fontSize: 11,
+            letterSpacing: '0.12em',
             color: 'var(--ink-muted)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            gap: 8,
           }}
         >
-          <span>{dateLabel}</span>
-          {portal.profile.year && <span>{portal.profile.year}</span>}
+          <span>{dateTag}</span>
+          {portal.profile.campus && <span>{portal.profile.campus}</span>}
         </div>
-        <div style={{ fontSize: 20, fontWeight: 700, lineHeight: 1.3 }}>
+        <h2
+          style={{
+            margin: 0,
+            fontSize: 24,
+            fontWeight: 700,
+            letterSpacing: '-0.025em',
+            lineHeight: 1.25,
+          }}
+        >
           {portal.profile.name}
-        </div>
-      </section>
+          {portal.profile.year && (
+            <span style={{ fontSize: 14, fontWeight: 500, color: 'var(--ink-muted)', marginLeft: 8 }}>
+              {portal.profile.year}
+            </span>
+          )}
+        </h2>
+      </motion.section>
 
-      {/* Class Alerts (休講・教室変更・補講) */}
-      {portal.alerts.length > 0 && (
-        <section>
-          <div className="section-header">
-            <span className="section-title">授業変更</span>
-            <span className="tabular" style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
-              {portal.alerts.length}件
+      {/* Hero Card: NEXT CLASS (or Live CCS2 Status Hero) */}
+      {nextCourse ? (
+        <motion.section
+          variants={fadeUp}
+          whileTap={{ scale: 0.98 }}
+          onClick={() => onSelectCourse(nextCourse)}
+          className="hero-card dot-surface-inverted"
+          style={{ cursor: 'pointer' }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18 }}>
+            <span className="tag tag-inv mono" style={{ fontSize: 10, letterSpacing: '0.06em' }}>
+              次の授業 · {nextCourse.period}限
+            </span>
+            <span
+              className="mono"
+              style={{ fontSize: 12, color: 'var(--inverted-muted)', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+            >
+              {nextCourse.startTime}–{nextCourse.endTime}
+              <ArrowUpRight size={14} />
             </span>
           </div>
 
-          <div className="group-card">
-            {portal.alerts.map((alert, idx) => (
-              <div key={alert.id}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (alert.url || alert.postback) {
-                      onOpenLiveLink(alert.url, alert.postback);
-                    } else {
-                      onJumpTab('notices');
-                    }
-                  }}
-                  className="list-row list-row-interactive"
-                  style={{ alignItems: 'flex-start' }}
-                >
-                  <span
-                    className={alert.type === 'cancel' ? 'badge-danger' : 'badge-warn'}
-                    style={{ marginTop: 2 }}
-                  >
-                    {alertLabel(alert.type)}
-                  </span>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'baseline',
-                        justifyContent: 'space-between',
-                        gap: 8,
-                      }}
-                    >
-                      <span
-                        style={{
-                          fontSize: 13.5,
-                          fontWeight: 600,
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap',
-                        }}
-                      >
-                        {alert.course}
-                      </span>
-                      <span className="tabular" style={{ fontSize: 11.5, color: 'var(--ink-muted)', flexShrink: 0 }}>
-                        {alert.date}
-                      </span>
-                    </div>
-                    <p
-                      style={{
-                        margin: '2px 0 0',
-                        fontSize: 12.5,
-                        color: 'var(--ink-secondary)',
-                        lineHeight: 1.45,
-                      }}
-                    >
-                      {alert.detail}
-                    </p>
-                  </div>
-                </button>
-                {idx < portal.alerts.length - 1 && <div className="hairline" />}
-              </div>
-            ))}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div className="mono" style={{ fontSize: 11, color: 'var(--inverted-muted)' }}>
+              {nextCourse.code}
+            </div>
+            <h3
+              style={{
+                margin: 0,
+                fontSize: 22,
+                fontWeight: 700,
+                letterSpacing: '-0.02em',
+                lineHeight: 1.25,
+              }}
+            >
+              {nextCourse.title}
+            </h3>
           </div>
-        </section>
-      )}
 
-      {/* Next Class Summary */}
-      {nextCourse ? (
-        <button
-          type="button"
-          onClick={() => onSelectCourse(nextCourse)}
-          className="next-class-card"
-        >
+          {nextCourse.status === 'room_changed' && nextCourse.statusNote && (
+            <div
+              style={{
+                marginTop: 14,
+                padding: '8px 11px',
+                borderRadius: 11,
+                border: '1px solid var(--inverted-border)',
+                fontSize: 12,
+                fontWeight: 500,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 7,
+              }}
+            >
+              <Radio size={13} />
+              <span>{nextCourse.statusNote}</span>
+            </div>
+          )}
+
           <div
-            className="tabular"
             style={{
+              marginTop: 18,
+              paddingTop: 14,
+              borderTop: '1px solid var(--inverted-border)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
               fontSize: 12,
-              color: 'var(--accent-ink)',
-              fontWeight: 600,
-              marginBottom: 4,
+              color: 'var(--inverted-muted)',
             }}
           >
-            <span>次の授業・{nextCourse.period}限</span>
-            <span>{nextCourse.startTime}–{nextCourse.endTime}</span>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--inverted-ink)', fontWeight: 500 }}>
+              <MapPin size={13} />
+              {nextCourse.campus} · {nextCourse.room}
+            </span>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+              <User size={13} />
+              {nextCourse.instructor}
+            </span>
           </div>
-          <div style={{ fontSize: 17, fontWeight: 700, lineHeight: 1.3 }}>
-            {nextCourse.title}
-          </div>
-          {nextCourse.status === 'room_changed' && nextCourse.statusNote && (
-            <div style={{ marginTop: 6 }}>
-              <span className="badge-warn">{nextCourse.statusNote}</span>
-            </div>
-          )}
-          <div style={{ marginTop: 6, fontSize: 12.5, color: 'var(--ink-secondary)' }}>
-            {nextCourse.room} · {nextCourse.instructor}
-          </div>
-        </button>
+        </motion.section>
       ) : (
-        <button
-          type="button"
+        <motion.section
+          variants={fadeUp}
+          whileTap={{ scale: 0.985 }}
           onClick={() => onJumpTab('portal')}
-          className="card"
-          style={{ textAlign: 'left', width: '100%' }}
+          className="hero-card dot-surface-inverted"
+          style={{ cursor: 'pointer' }}
         >
-          <div style={{ fontSize: 15, fontWeight: 600 }}>時間割データを取得できませんでした</div>
-          <div style={{ fontSize: 12.5, color: 'var(--ink-secondary)', marginTop: 4 }}>
-            メニューからCCS2の各ページを開けます。
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
+            <span className="tag tag-inv mono" style={{ fontSize: 10, letterSpacing: '0.08em' }}>
+              CCS2 接続済み
+            </span>
+            <ArrowUpRight size={16} />
           </div>
-        </button>
+          <h3 style={{ margin: 0, fontSize: 20, fontWeight: 700, letterSpacing: '-0.02em' }}>
+            {portal.pageTitle || 'CCS2 ポータルに接続済み'}
+          </h3>
+          <p style={{ margin: '8px 0 0', fontSize: 12, color: 'var(--inverted-muted)', lineHeight: 1.6 }}>
+            取得したメニュー {portal.menuLinks.length} 件・お知らせ {portal.notices.length} 件を閲覧できます。
+          </p>
+        </motion.section>
       )}
 
-      {/* Today's / Next Day's Timetable */}
+      {/* Class Alerts (休講・教室変更・補講) */}
+      {portal.alerts.length > 0 && (
+        <motion.section variants={fadeUp}>
+          <div className="section-header">
+            <span className="section-title">授業変更</span>
+            <span className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
+              {portal.alerts.length}件
+            </span>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {portal.alerts.map((alert) => (
+              <motion.div
+                key={alert.id}
+                whileTap={{ scale: 0.985 }}
+                onClick={() => {
+                  if (alert.url || alert.postback) {
+                    onOpenLiveLink(alert.url, alert.postback);
+                  } else {
+                    onJumpTab('notices');
+                  }
+                }}
+                className="card card-interactive"
+                style={{ padding: '13px 15px', display: 'flex', alignItems: 'flex-start', gap: 12 }}
+              >
+                <span
+                  className={`tag ${alert.type === 'cancel' ? 'tag-solid' : ''}`}
+                  style={{ marginTop: 1, fontSize: 10 }}
+                >
+                  {alertLabel(alert.type)}
+                </span>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                    }}
+                  >
+                    <span
+                      style={{
+                        fontSize: 13,
+                        fontWeight: 600,
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {alert.course}
+                    </span>
+                    <span className="mono" style={{ fontSize: 10, color: 'var(--ink-muted)', flexShrink: 0 }}>
+                      {alert.date}
+                    </span>
+                  </div>
+                  <p
+                    style={{
+                      margin: '3px 0 0',
+                      fontSize: 12,
+                      color: 'var(--ink-secondary)',
+                      lineHeight: 1.45,
+                    }}
+                  >
+                    {alert.detail}
+                  </p>
+                </div>
+              </motion.div>
+            ))}
+          </div>
+        </motion.section>
+      )}
+
+      {/* Today's / Next Day's Timeline */}
       {displayCourses.length > 0 && (
-        <section>
+        <motion.section variants={fadeUp}>
           <div className="section-header">
             <span className="section-title">
               {todayCourses.length > 0 ? '今日の時間割' : '次の授業日の時間割'}
             </span>
             <button type="button" className="section-link" onClick={() => onJumpTab('timetable')}>
-              すべて見る
-              <ChevronRight size={14} />
+              すべて見る <ChevronRight size={14} />
             </button>
           </div>
 
-          <div className="group-card">
-            {displayCourses.map((course, idx) => {
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {displayCourses.map((course) => {
               const isCancelled = course.status === 'cancelled';
               return (
-                <div key={course.id}>
-                  <button
-                    type="button"
-                    onClick={() => onSelectCourse(course)}
-                    className="list-row list-row-interactive"
-                    style={{ opacity: isCancelled ? 0.6 : 1 }}
-                  >
-                    <div
-                      className="tabular"
-                      style={{
-                        width: 44,
-                        flexShrink: 0,
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: 'flex-start',
-                      }}
-                    >
-                      <span style={{ fontSize: 13.5, fontWeight: 700 }}>{course.period}限</span>
-                      <span style={{ fontSize: 11, color: 'var(--ink-muted)' }}>{course.startTime}</span>
-                    </div>
-
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <span
-                          style={{
-                            fontSize: 14,
-                            fontWeight: 600,
-                            textDecoration: isCancelled ? 'line-through' : 'none',
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
-                          }}
-                        >
-                          {course.title}
-                        </span>
-                        {course.status === 'room_changed' && <span className="badge-warn">教室変更</span>}
-                        {isCancelled && <span className="badge-danger">休講</span>}
-                      </div>
-                      <div style={{ marginTop: 2, fontSize: 12, color: 'var(--ink-secondary)' }}>
-                        {course.room} · {course.instructor}
-                      </div>
-                    </div>
-
-                    <ChevronRight size={15} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
-                  </button>
-                  {idx < displayCourses.length - 1 && <div className="hairline" />}
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      )}
-
-      {/* Assignments */}
-      {portal.assignments.length > 0 && (
-        <section>
-          <div className="section-header">
-            <span className="section-title">課題</span>
-            <span className="tabular" style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
-              残り {pendingAssignments.length}件
-            </span>
-          </div>
-
-          <div className="group-card">
-            {portal.assignments.map((item: AssignmentItem, idx) => (
-              <div key={item.id}>
-                <button
+                <motion.button
+                  key={course.id}
                   type="button"
-                  onClick={() => onToggleAssignment(item.id)}
-                  className="list-row list-row-interactive"
+                  whileTap={{ scale: 0.985 }}
+                  onClick={() => onSelectCourse(course)}
+                  className="card card-interactive"
+                  style={{
+                    padding: '14px 16px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 14,
+                    textAlign: 'left',
+                    width: '100%',
+                    opacity: isCancelled ? 0.58 : 1,
+                    borderStyle: isCancelled ? 'dashed' : 'solid',
+                  }}
                 >
                   <div
                     style={{
-                      width: 18,
-                      height: 18,
-                      borderRadius: 5,
-                      border: `1.5px solid ${item.completed ? 'var(--accent)' : 'var(--border-strong)'}`,
-                      background: item.completed ? 'var(--accent)' : 'transparent',
-                      display: 'grid',
-                      placeItems: 'center',
-                      color: '#ffffff',
+                      width: 46,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      borderRight: '1px solid var(--border)',
+                      paddingRight: 12,
                       flexShrink: 0,
                     }}
                   >
-                    {item.completed && <Check size={12} strokeWidth={3} />}
+                    <span className="mono" style={{ fontSize: 16, fontWeight: 700, lineHeight: 1 }}>
+                      {course.period}
+                    </span>
+                    <span className="mono" style={{ fontSize: 10, color: 'var(--ink-muted)', marginTop: 4 }}>
+                      {course.startTime}
+                    </span>
                   </div>
+
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <span
+                        style={{
+                          fontSize: 14,
+                          fontWeight: 600,
+                          textDecoration: isCancelled ? 'line-through' : 'none',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {course.title}
+                      </span>
+                      {course.status === 'room_changed' && (
+                        <span className="tag tag-solid" style={{ fontSize: 9, padding: '2px 6px' }}>
+                          教室変更
+                        </span>
+                      )}
+                      {isCancelled && (
+                        <span className="tag tag-dashed" style={{ fontSize: 9, padding: '2px 6px' }}>
+                          休講
+                        </span>
+                      )}
+                    </div>
+                    <div
+                      style={{
+                        marginTop: 4,
+                        fontSize: 12,
+                        color: 'var(--ink-secondary)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 10,
+                      }}
+                    >
+                      <span>{course.room}</span>
+                      <span style={{ color: 'var(--ink-faint)' }}>·</span>
+                      <span>{course.instructor}</span>
+                    </div>
+                  </div>
+
+                  <ChevronRight size={16} color="var(--ink-muted)" />
+                </motion.button>
+              );
+            })}
+          </div>
+        </motion.section>
+      )}
+
+      {/* Assignments / Deadlines */}
+      {portal.assignments.length > 0 && (
+        <motion.section variants={fadeUp}>
+          <div className="section-header">
+            <span className="section-title">課題・提出期限</span>
+            <span className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
+              残り {pendingAssignments.length}
+            </span>
+          </div>
+
+          <div className="card" style={{ padding: 6 }}>
+            {portal.assignments.map((item: AssignmentItem, idx) => (
+              <div key={item.id}>
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.985 }}
+                  onClick={() => onToggleAssignment(item.id)}
+                  style={{
+                    width: '100%',
+                    padding: '12px 12px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 12,
+                    textAlign: 'left',
+                    borderRadius: 14,
+                  }}
+                >
+                  <motion.div
+                    animate={{
+                      backgroundColor: item.completed ? 'var(--inverted-bg)' : 'transparent',
+                      borderColor: item.completed ? 'var(--inverted-bg)' : 'var(--border-strong)',
+                    }}
+                    style={{
+                      width: 22,
+                      height: 22,
+                      borderRadius: 7,
+                      border: '1.5px solid var(--border-strong)',
+                      display: 'grid',
+                      placeItems: 'center',
+                      color: 'var(--inverted-ink)',
+                      flexShrink: 0,
+                    }}
+                  >
+                    {item.completed && (
+                      <motion.span
+                        initial={{ scale: 0 }}
+                        animate={{ scale: 1 }}
+                        transition={{ type: 'spring', stiffness: 500, damping: 24 }}
+                        style={{ display: 'grid', placeItems: 'center' }}
+                      >
+                        <Check size={13} strokeWidth={2.8} />
+                      </motion.span>
+                    )}
+                  </motion.div>
 
                   <div style={{ flex: 1, minWidth: 0, opacity: item.completed ? 0.45 : 1 }}>
                     <div
                       style={{
-                        fontSize: 13.5,
+                        fontSize: 13,
                         fontWeight: 600,
                         textDecoration: item.completed ? 'line-through' : 'none',
                         overflow: 'hidden',
@@ -329,39 +481,44 @@ export function HomeView({
                     >
                       {item.title}
                     </div>
-                    <div style={{ fontSize: 11.5, color: 'var(--ink-muted)', marginTop: 2 }}>
+                    <div style={{ fontSize: 11, color: 'var(--ink-muted)', marginTop: 2 }}>
                       {item.courseTitle}
                     </div>
                   </div>
 
                   <span
-                    className={`tabular ${item.urgent && !item.completed ? 'badge-danger' : 'badge-neutral'}`}
+                    className={`mono tag ${item.urgent && !item.completed ? 'tag-solid' : ''}`}
+                    style={{ fontSize: 10, padding: '3px 8px' }}
                   >
+                    <Clock size={10} />
                     {item.completed ? '完了' : item.dueLabel}
                   </span>
-                </button>
-                {idx < portal.assignments.length - 1 && <div className="hairline" />}
+                </motion.button>
+                {idx < portal.assignments.length - 1 && (
+                  <div className="hairline" style={{ margin: '0 12px', width: 'auto' }} />
+                )}
               </div>
             ))}
           </div>
-        </section>
+        </motion.section>
       )}
 
-      {/* Surveys */}
+      {/* Surveys / Questionnaires */}
       {(portal.surveys || []).length > 0 && (
-        <section>
+        <motion.section variants={fadeUp}>
           <div className="section-header">
             <span className="section-title">アンケート</span>
-            <span className="tabular" style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
-              残り {pendingSurveys.length}件
+            <span className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
+              残り {pendingSurveys.length}
             </span>
           </div>
 
-          <div className="group-card">
+          <div className="card" style={{ padding: 6 }}>
             {(portal.surveys || []).map((item: SurveyItem, idx) => (
               <div key={item.id}>
-                <button
+                <motion.button
                   type="button"
+                  whileTap={{ scale: 0.985 }}
                   onClick={() => {
                     if (item.url || item.postback) {
                       onOpenLiveLink(item.url, item.postback);
@@ -369,12 +526,20 @@ export function HomeView({
                       onToggleSurvey(item.id);
                     }
                   }}
-                  className="list-row list-row-interactive"
+                  style={{
+                    width: '100%',
+                    padding: '12px 12px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 12,
+                    textAlign: 'left',
+                    borderRadius: 14,
+                  }}
                 >
                   <div style={{ flex: 1, minWidth: 0, opacity: item.completed ? 0.45 : 1 }}>
                     <div
                       style={{
-                        fontSize: 13.5,
+                        fontSize: 13,
                         fontWeight: 600,
                         textDecoration: item.completed ? 'line-through' : 'none',
                         overflow: 'hidden',
@@ -385,80 +550,114 @@ export function HomeView({
                       {item.title}
                     </div>
                     {item.courseTitle && (
-                      <div style={{ fontSize: 11.5, color: 'var(--ink-muted)', marginTop: 2 }}>
+                      <div style={{ fontSize: 11, color: 'var(--ink-muted)', marginTop: 2 }}>
                         {item.courseTitle}
                       </div>
                     )}
                   </div>
 
                   <span
-                    className={`tabular ${item.urgent && !item.completed ? 'badge-warn' : 'badge-neutral'}`}
+                    className={`mono tag ${item.urgent && !item.completed ? 'tag-solid' : ''}`}
+                    style={{ fontSize: 10, padding: '3px 8px' }}
                   >
+                    <Clock size={10} />
                     {item.completed ? '回答済' : item.dueLabel}
                   </span>
 
                   {(item.url || item.postback) && (
-                    <ChevronRight size={15} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
+                    <ExternalLink size={14} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
                   )}
-                </button>
-                {idx < (portal.surveys || []).length - 1 && <div className="hairline" />}
+                </motion.button>
+                {idx < (portal.surveys || []).length - 1 && (
+                  <div className="hairline" style={{ margin: '0 12px', width: 'auto' }} />
+                )}
               </div>
             ))}
           </div>
-        </section>
+        </motion.section>
       )}
 
-      {/* Latest Notices */}
+      {/* Latest Notices Preview */}
       {portal.notices.length > 0 && (
-        <section>
+        <motion.section variants={fadeUp}>
           <div className="section-header">
             <span className="section-title">最新のお知らせ</span>
             <button type="button" className="section-link" onClick={() => onJumpTab('notices')}>
-              一覧へ
-              <ChevronRight size={14} />
+              一覧へ <ChevronRight size={14} />
             </button>
           </div>
 
-          <div className="group-card">
-            {portal.notices.slice(0, 4).map((notice, idx) => (
-              <div key={notice.id}>
-                <button
-                  type="button"
-                  onClick={() => onSelectNotice(notice)}
-                  className="list-row list-row-interactive"
-                  style={{ flexDirection: 'column', alignItems: 'stretch', gap: 4 }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, color: 'var(--ink-muted)' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {portal.notices.slice(0, 3).map((notice) => (
+              <motion.button
+                key={notice.id}
+                type="button"
+                whileTap={{ scale: 0.985 }}
+                onClick={() => onSelectNotice(notice)}
+                className="card card-interactive"
+                style={{ padding: '14px 16px', textAlign: 'left', width: '100%' }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
                     {notice.unread && (
                       <span
                         style={{
                           width: 6,
                           height: 6,
                           borderRadius: '50%',
-                          background: 'var(--accent)',
+                          background: 'var(--ink)',
                           flexShrink: 0,
                         }}
                       />
                     )}
-                    <span className="tabular">{notice.date}</span>
-                    <span>{notice.sender}</span>
+                    <span className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
+                      {notice.date}
+                    </span>
+                    <span style={{ fontSize: 11, color: 'var(--ink-secondary)' }}>{notice.sender}</span>
                   </div>
-                  <div style={{ fontSize: 13.5, fontWeight: notice.unread ? 700 : 500, lineHeight: 1.4 }}>
-                    {notice.title}
-                  </div>
-                </button>
-                {idx < Math.min(portal.notices.length, 4) - 1 && <div className="hairline" />}
-              </div>
+                  <FileText size={13} color="var(--ink-muted)" />
+                </div>
+                <div
+                  style={{
+                    marginTop: 6,
+                    fontSize: 13,
+                    fontWeight: 600,
+                    lineHeight: 1.45,
+                  }}
+                >
+                  {notice.title}
+                </div>
+              </motion.button>
             ))}
           </div>
-        </section>
+        </motion.section>
       )}
 
+      {/* Live Mode Quick Banner when in Demo Mode */}
       {portal.mode === 'demo' && (
-        <p style={{ margin: '4px 0 0', textAlign: 'center', fontSize: 12, color: 'var(--ink-muted)' }}>
-          デモデータを表示しています
-        </p>
+        <motion.div
+          variants={fadeUp}
+          className="card"
+          style={{
+            padding: '14px 16px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+            background: 'var(--bg-subtle)',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <Sparkles size={16} />
+            <div>
+              <div style={{ fontSize: 12, fontWeight: 600 }}>デモデータ表示中</div>
+              <div style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
+                ログアウトすると実際のCCS2にログインできます
+              </div>
+            </div>
+          </div>
+        </motion.div>
       )}
-    </div>
+    </motion.div>
   );
 }

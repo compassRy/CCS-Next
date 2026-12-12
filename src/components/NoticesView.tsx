@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Search, X } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { CheckCheck, Paperclip, Search, X } from 'lucide-react';
 import type { NoticeItem } from '../types';
 
 interface NoticesViewProps {
@@ -17,6 +18,19 @@ const CATEGORIES: { key: CategoryFilter; label: string }[] = [
   { key: 'academic', label: '教務・連絡' },
   { key: 'career', label: 'キャリア' },
 ];
+
+function categoryLabel(cat: NoticeItem['category']) {
+  switch (cat) {
+    case 'important':
+      return '重要';
+    case 'class_change':
+      return '授業変更';
+    case 'career':
+      return 'キャリア';
+    default:
+      return '教務';
+  }
+}
 
 export function NoticesView({ notices, onSelectNotice, onMarkAllRead }: NoticesViewProps) {
   const [filter, setFilter] = useState<CategoryFilter>('all');
@@ -38,58 +52,71 @@ export function NoticesView({ notices, onSelectNotice, onMarkAllRead }: NoticesV
   }, [notices, filter, query]);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      {/* Search + Mark All Read */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <div className="input-wrap" style={{ flex: 1 }}>
-          <Search
-            size={15}
-            style={{
-              position: 'absolute',
-              left: 12,
-              color: 'var(--ink-muted)',
-              pointerEvents: 'none',
-            }}
-          />
-          <input
-            type="text"
-            className="input-field"
-            style={{ height: 40, paddingLeft: 36, paddingRight: query ? 36 : 12, fontSize: 13.5 }}
-            placeholder="キーワード・発信元で検索"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-          {query && (
-            <button
-              type="button"
-              className="input-icon-right"
-              onClick={() => setQuery('')}
-              aria-label="検索をクリア"
-            >
-              <X size={15} />
-            </button>
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.25 }}
+      style={{ display: 'flex', flexDirection: 'column', gap: 16 }}
+    >
+      {/* Header */}
+      <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12 }}>
+        <div>
+          {unreadCount > 0 && (
+            <div className="mono" style={{ fontSize: 10, letterSpacing: '0.06em', color: 'var(--ink-muted)' }}>
+              未読 {unreadCount}件
+            </div>
           )}
+          <h2 style={{ margin: '2px 0 0', fontSize: 22, fontWeight: 700, letterSpacing: '-0.02em' }}>
+            お知らせ
+          </h2>
         </div>
 
         {unreadCount > 0 && (
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.94 }}
+            onClick={onMarkAllRead}
+            className="tag"
+            style={{ fontSize: 11, padding: '6px 11px' }}
+          >
+            <CheckCheck size={13} />
+            <span>すべて既読</span>
+          </motion.button>
+        )}
+      </div>
+
+      {/* Search Bar */}
+      <div className="input-wrap">
+        <Search
+          size={15}
+          style={{
+            position: 'absolute',
+            left: 14,
+            color: 'var(--ink-muted)',
+            pointerEvents: 'none',
+          }}
+        />
+        <input
+          type="text"
+          className="input-field"
+          style={{ height: 44, paddingLeft: 40, paddingRight: query ? 38 : 14, fontSize: 13 }}
+          placeholder="キーワード・発信元で検索..."
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        {query && (
           <button
             type="button"
-            onClick={onMarkAllRead}
-            className="tabular"
-            style={{
-              fontSize: 12,
-              fontWeight: 600,
-              color: 'var(--accent-ink)',
-              whiteSpace: 'nowrap',
-              padding: '6px 4px',
-            }}
+            className="input-icon-right"
+            onClick={() => setQuery('')}
+            aria-label="検索をクリア"
           >
-            すべて既読（{unreadCount}）
+            <X size={15} />
           </button>
         )}
       </div>
 
-      {/* Category Filter */}
+      {/* Animated Category Pills */}
       <div className="scroll-row">
         {CATEGORIES.map((cat) => {
           const active = filter === cat.key;
@@ -99,66 +126,95 @@ export function NoticesView({ notices, onSelectNotice, onMarkAllRead }: NoticesV
               type="button"
               onClick={() => setFilter(cat.key)}
               style={{
-                padding: '6px 12px',
-                borderRadius: 8,
-                fontSize: 12.5,
+                position: 'relative',
+                padding: '7px 14px',
+                borderRadius: 999,
+                fontSize: 12,
                 fontWeight: 600,
                 whiteSpace: 'nowrap',
-                background: active ? 'var(--accent)' : 'var(--surface)',
-                color: active ? '#ffffff' : 'var(--ink-secondary)',
-                border: `1px solid ${active ? 'var(--accent)' : 'var(--border)'}`,
-                transition: 'background-color 0.15s ease, color 0.15s ease',
+                color: active ? 'var(--inverted-ink)' : 'var(--ink-secondary)',
+                border: active ? '1px solid transparent' : '1px solid var(--border)',
+                zIndex: 1,
+                transition: 'color 0.2s ease',
               }}
             >
+              {active && (
+                <motion.span
+                  layoutId="notice-category-pill"
+                  transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    borderRadius: 999,
+                    background: 'var(--inverted-bg)',
+                    zIndex: -1,
+                  }}
+                />
+              )}
               {cat.label}
             </button>
           );
         })}
       </div>
 
-      {/* Notices List */}
-      {filtered.length === 0 ? (
-        <div className="card" style={{ textAlign: 'center', padding: '28px 16px', color: 'var(--ink-muted)', fontSize: 13 }}>
-          該当するお知らせはありません。
-        </div>
-      ) : (
-        <div className="group-card">
-          {filtered.map((notice, idx) => (
-            <div key={notice.id}>
-              <button
+      {/* Notices Feed */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <AnimatePresence mode="popLayout">
+          {filtered.length === 0 ? (
+            <motion.div
+              key="empty"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="card"
+              style={{ textAlign: 'center', padding: '32px 16px', color: 'var(--ink-muted)', fontSize: 13 }}
+            >
+              該当するお知らせはありません。
+            </motion.div>
+          ) : (
+            filtered.map((notice) => (
+              <motion.button
+                layout
+                key={notice.id}
                 type="button"
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.96 }}
+                transition={{ type: 'spring', stiffness: 360, damping: 30 }}
+                whileTap={{ scale: 0.985 }}
                 onClick={() => onSelectNotice(notice)}
-                className="list-row list-row-interactive"
-                style={{ flexDirection: 'column', alignItems: 'stretch', gap: 5 }}
+                className="card card-interactive"
+                style={{
+                  textAlign: 'left',
+                  width: '100%',
+                  padding: '15px 16px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8,
+                }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
                     {notice.unread && (
                       <span
                         style={{
-                          width: 6,
-                          height: 6,
+                          width: 7,
+                          height: 7,
                           borderRadius: '50%',
-                          background: 'var(--accent)',
+                          background: 'var(--ink)',
                           flexShrink: 0,
                         }}
                       />
                     )}
-                    {notice.category === 'important' && <span className="badge-danger">重要</span>}
-                    {notice.category === 'class_change' && <span className="badge-warn">授業変更</span>}
                     <span
-                      style={{
-                        fontSize: 11.5,
-                        color: 'var(--ink-muted)',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                      }}
+                      className={`tag ${notice.category === 'important' ? 'tag-solid' : ''}`}
+                      style={{ fontSize: 10, padding: '2px 8px' }}
                     >
-                      {notice.sender}
+                      {categoryLabel(notice.category)}
                     </span>
+                    <span style={{ fontSize: 11, color: 'var(--ink-muted)' }}>{notice.sender}</span>
                   </div>
-                  <span className="tabular" style={{ fontSize: 11.5, color: 'var(--ink-muted)', flexShrink: 0 }}>
+                  <span className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
                     {notice.date}
                   </span>
                 </div>
@@ -167,35 +223,39 @@ export function NoticesView({ notices, onSelectNotice, onMarkAllRead }: NoticesV
                   style={{
                     fontSize: 14,
                     fontWeight: notice.unread ? 700 : 600,
-                    lineHeight: 1.4,
+                    lineHeight: 1.42,
                     color: 'var(--ink)',
                   }}
                 >
                   {notice.title}
                 </div>
 
-                {notice.summary && notice.summary !== notice.title && (
-                  <p
-                    style={{
-                      margin: 0,
-                      fontSize: 12,
-                      color: 'var(--ink-secondary)',
-                      lineHeight: 1.5,
-                      display: '-webkit-box',
-                      WebkitLineClamp: 2,
-                      WebkitBoxOrient: 'vertical',
-                      overflow: 'hidden',
-                    }}
-                  >
-                    {notice.summary}
-                  </p>
+                <p
+                  style={{
+                    margin: 0,
+                    fontSize: 12,
+                    color: 'var(--ink-secondary)',
+                    lineHeight: 1.55,
+                    display: '-webkit-box',
+                    WebkitLineClamp: 2,
+                    WebkitBoxOrient: 'vertical',
+                    overflow: 'hidden',
+                  }}
+                >
+                  {notice.summary}
+                </p>
+
+                {notice.attachments && notice.attachments.length > 0 && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, color: 'var(--ink-muted)' }}>
+                    <Paperclip size={12} />
+                    <span>添付ファイル {notice.attachments.length}件</span>
+                  </div>
                 )}
-              </button>
-              {idx < filtered.length - 1 && <div className="hairline" />}
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
+              </motion.button>
+            ))
+          )}
+        </AnimatePresence>
+      </div>
+    </motion.div>
   );
 }
