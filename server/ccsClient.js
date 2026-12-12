@@ -28,6 +28,9 @@ export function resolveAllowedCcsUrl(rawUrl, baseUrl = CCS_LOGIN_URL) {
     throw new Error('許可されていないスキームです。');
   }
   const resolved = new URL(trimmed, baseUrl);
+  if (resolved.protocol === 'http:' && resolved.hostname === 'ccs2.ngu.ac.jp') {
+    resolved.protocol = 'https:';
+  }
   if (resolved.origin !== CCS_ORIGIN) {
     throw new Error(`許可されていないドメインです: ${resolved.origin}`);
   }
@@ -1662,6 +1665,57 @@ function extractNguLeftColumnNotices($, pageUrl) {
   return notices.slice(0, 40);
 }
 
+function extractNguSidebarMenuLinks($, pageUrl) {
+  const $list = $('#ctl00_ctlSideBar ul.sidebarmainmenu-list, .sidebarmainmenu-list').first();
+  if (!$list.length) return null;
+
+  const menuLinks = [];
+  const seenLinkKeys = new Set();
+
+  const addLink = ($a, section) => {
+    const label = cleanText($a.text() || $a.attr('title') || $a.find('img').attr('alt'));
+    if (!label || label.length > 80) return;
+    if (/^(?:ホーム|ログアウト)$/.test(label)) return;
+
+    const action = extractActionFromElement($, $a, pageUrl);
+    if (action.blockedExternal || (!action.url && !action.postback)) return;
+
+    const key = `${label}|${action.url || ''}|${action.postback?.eventTarget || ''}`;
+    if (seenLinkKeys.has(key)) return;
+    seenLinkKeys.add(key);
+
+    menuLinks.push({
+      id: `link-${menuLinks.length + 1}`,
+      label,
+      url: action.url,
+      postback: action.postback,
+      section,
+    });
+  };
+
+  $list.children('li.sidebarmainmenu-list__item').each((_, li) => {
+    const $li = $(li);
+    const $subLinks = $li.find('ul.sidebarmainmenu-list__sub a');
+    if ($subLinks.length > 0) {
+      const $clone = $li.clone();
+      $clone.find('ul').remove();
+      const heading = cleanText($clone.text()) || 'ポータルメニュー';
+      $subLinks.each((__, a) => addLink($(a), heading));
+    } else {
+      $li.children('a').each((__, a) => addLink($(a), 'ポータルメニュー'));
+    }
+  });
+
+  $('nav.headertopbar a').each((_, a) => {
+    const $a = $(a);
+    const label = cleanText($a.text());
+    if (/^(?:ホーム|ログアウト|お知らせ)$/.test(label)) return;
+    addLink($a, 'ポータルメニュー');
+  });
+
+  return menuLinks;
+}
+
 export function parsePortalPage(html, pageUrl, loginId = '') {
   const $ = cheerio.load(html);
   const title = cleanText($('title').text()) || 'CCS2 ポータル';
@@ -1683,30 +1737,33 @@ export function parsePortalPage(html, pageUrl, loginId = '') {
     }
   }
 
-  // Extract navigation links & postback actions
-  const menuLinks = [];
-  const seenLinkKeys = new Set();
+  // Extract navigation links: strictly from NGU sidebar/header when present
+  let menuLinks = extractNguSidebarMenuLinks($, pageUrl);
+  if (menuLinks === null) {
+    menuLinks = [];
+    const seenLinkKeys = new Set();
 
-  $('a, input[type="button"], input[type="submit"], button').each((_, el) => {
-    const $el = $(el);
-    const label = cleanText($el.text() || $el.attr('value') || $el.attr('title') || $el.find('img').attr('alt'));
-    if (!label || label.length > 80) return;
+    $('a, input[type="button"], input[type="submit"], button').each((_, el) => {
+      const $el = $(el);
+      const label = cleanText($el.text() || $el.attr('value') || $el.attr('title') || $el.find('img').attr('alt'));
+      if (!label || label.length > 80) return;
 
-    const action = extractActionFromElement($, $el, pageUrl);
-    if (action.blockedExternal || (!action.url && !action.postback)) return;
+      const action = extractActionFromElement($, $el, pageUrl);
+      if (action.blockedExternal || (!action.url && !action.postback)) return;
 
-    const key = `${label}|${action.url || ''}|${action.postback?.eventTarget || ''}`;
-    if (seenLinkKeys.has(key)) return;
-    seenLinkKeys.add(key);
+      const key = `${label}|${action.url || ''}|${action.postback?.eventTarget || ''}`;
+      if (seenLinkKeys.has(key)) return;
+      seenLinkKeys.add(key);
 
-    menuLinks.push({
-      id: `link-${menuLinks.length + 1}`,
-      label,
-      url: action.url,
-      postback: action.postback,
-      section: detectMenuSection(label),
+      menuLinks.push({
+        id: `link-${menuLinks.length + 1}`,
+        label,
+        url: action.url,
+        postback: action.postback,
+        section: detectMenuSection(label),
+      });
     });
-  });
+  }
 
   // Extract notices: prefer NGU Top left-column structure; skip generic heuristic on NGU timetable/TODO pages
   let notices = extractNguLeftColumnNotices($, pageUrl);

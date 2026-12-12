@@ -219,13 +219,36 @@ test('CcsSessionClient parses exact NGU CCS2 TP01001.aspx and JP02001.aspx flex-
       <head><title>名古屋学院大学 キャンパスコミュニケーションサービス</title></head>
       <body>
         <header id="ctl00_ctlHeader">こんばんは、名学 太郎さん 前回ログイン日時 2026/12/12</header>
-        <nav>
-          <ul>
-            <li><a href="../Jugyo/JP02001.aspx">時間割・TODO</a></li>
-            <li><a href="../Jugyo/JP40001.aspx">履修科目</a></li>
-            <li><a href="../Joho/KJ01001.aspx">個人情報</a></li>
+        <nav class="headertopbar">
+          <a href="TP01001.aspx">ホーム</a>
+          <a href="TP15001.aspx">CCSフォルダ</a>
+          <a href="../Login/LOGOUT.aspx">ログアウト</a>
+        </nav>
+        <nav id="ctl00_ctlSideBar" class="sidebar">
+          <ul class="sidebarmainmenu-list">
+            <li class="sidebarmainmenu-list__item">
+              学修支援
+              <ul class="sidebarmainmenu-list__sub">
+                <li><a href="../Jugyo/JP02001.aspx">時間割・TODO</a></li>
+                <li><a href="../Jugyo/JP40001.aspx">履修科目</a></li>
+              </ul>
+            </li>
+            <li class="sidebarmainmenu-list__item">
+              個人情報
+              <ul class="sidebarmainmenu-list__sub">
+                <li><a href="../Joho/KJ01001.aspx">個人情報</a></li>
+              </ul>
+            </li>
+            <li class="sidebarmainmenu-list__item">
+              <a href="http://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Top/TP04001.aspx">リンク集</a>
+            </li>
           </ul>
         </nav>
+        <div id="ctl00_ContentMain_ctlCenterColumn">
+          <ul>
+            <li><a href="TP12001.aspx?news=1">メーテレ上坂アナ来たる</a></li>
+          </ul>
+        </div>
         <div id="ctl00_ContentMain_ctlMBanner">
           <ul class="top-list">
             <li class="top-list__item">
@@ -410,4 +433,18 @@ test('CcsSessionClient parses exact NGU CCS2 TP01001.aspx and JP02001.aspx flex-
   assert.equal(portal.alerts[0].type, 'makeup');
   assert.equal(portal.alerts[0].course, '[木1]地域ゼミ');
   assert.equal(portal.alerts[0].date, '12/24');
+
+  // Menu links strictly from NGU sidebar/header (no news/notice/alert items, http upgraded to https)
+  assert.equal(portal.menuLinks.some((m) => m.label === '時間割・TODO' && m.section === '学修支援'), true);
+  assert.equal(portal.menuLinks.some((m) => m.label === '個人情報' && m.section === '個人情報'), true);
+  assert.equal(portal.menuLinks.some((m) => m.label === 'CCSフォルダ' && m.section === 'ポータルメニュー'), true);
+  assert.equal(
+    portal.menuLinks.some(
+      (m) => m.label === 'リンク集' && m.url === 'https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Top/TP04001.aspx'
+    ),
+    true
+  );
+  assert.equal(portal.menuLinks.some((m) => m.label.includes('メーテレ')), false);
+  assert.equal(portal.menuLinks.some((m) => m.label.includes('作文課題')), false);
+  assert.equal(portal.menuLinks.some((m) => m.label === 'ホーム' || m.label === 'ログアウト'), false);
 });
