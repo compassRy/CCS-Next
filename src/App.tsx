@@ -51,13 +51,13 @@ function normalizeLivePayload(raw: Record<string, unknown>): PortalPayload {
   return {
     mode: 'live',
     pageUrl: typeof raw.pageUrl === 'string' ? raw.pageUrl : undefined,
-    pageTitle: typeof raw.pageTitle === 'string' ? raw.pageTitle : '名古屋学院大学 CCS2',
+    pageTitle: typeof raw.pageTitle === 'string' ? raw.pageTitle : 'CCS2 ポータル',
     fetchedAt: typeof raw.fetchedAt === 'string' ? raw.fetchedAt : new Date().toISOString(),
     profile: {
       loginId: profile.loginId || '',
       name: profile.name || profile.loginId || '学生',
-      campus: profile.campus || '名古屋学院大学',
-      department: profile.department || 'CCS2 ライブ接続中',
+      campus: profile.campus || '',
+      department: profile.department || '',
       year: profile.year,
       gpa: profile.gpa,
       earnedCredits: profile.earnedCredits,
@@ -68,6 +68,7 @@ function normalizeLivePayload(raw: Record<string, unknown>): PortalPayload {
     alerts: Array.isArray(raw.alerts) ? (raw.alerts as PortalPayload['alerts']) : [],
     notices: Array.isArray(raw.notices) ? (raw.notices as PortalPayload['notices']) : [],
     assignments: Array.isArray(raw.assignments) ? (raw.assignments as PortalPayload['assignments']) : [],
+    surveys: Array.isArray(raw.surveys) ? (raw.surveys as PortalPayload['surveys']) : [],
     menuLinks: Array.isArray(raw.menuLinks) ? (raw.menuLinks as PortalPayload['menuLinks']) : [],
     cleanDocument: (raw.cleanDocument as CleanDocument | null) || null,
   };
@@ -211,6 +212,18 @@ export function App() {
         ...prev,
         assignments: prev.assignments.map((a) =>
           a.id === id ? { ...a, completed: !a.completed } : a
+        ),
+      };
+    });
+  };
+
+  const handleToggleSurvey = (id: string) => {
+    setPortal((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        surveys: prev.surveys.map((s) =>
+          s.id === id ? { ...s, completed: !s.completed } : s
         ),
       };
     });
@@ -387,15 +400,16 @@ export function App() {
                   <div className="brand-cube">C.</div>
                   <div className="brand-titles">
                     <span className="brand-name">CCS MONO</span>
-                    <span className="brand-sub mono">Nagoya Gakuin Univ.</span>
                   </div>
                 </div>
 
                 <div className="header-actions">
-                  <span className="mode-pill">
-                    <span className="pulse-dot" />
-                    {portal.mode === 'live' ? 'LIVE' : 'DEMO'}
-                  </span>
+                  {portal.mode === 'demo' && (
+                    <span className="mode-pill">
+                      <span className="pulse-dot" />
+                      DEMO
+                    </span>
+                  )}
 
                   <motion.button
                     type="button"
@@ -447,6 +461,7 @@ export function App() {
                         onSelectCourse={setSelectedCourse}
                         onSelectNotice={handleSelectNotice}
                         onToggleAssignment={handleToggleAssignment}
+                        onToggleSurvey={handleToggleSurvey}
                         onJumpTab={setActiveTab}
                         onOpenLiveLink={handleOpenLiveLink}
                       />

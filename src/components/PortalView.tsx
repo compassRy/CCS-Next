@@ -76,17 +76,21 @@ export function PortalView({
       <div className="card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
         <div style={{ minWidth: 0, flex: 1 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span className="tag tag-solid mono" style={{ fontSize: 10 }}>
-              {portal.mode === 'live' ? 'LIVE' : 'DEMO'}
-            </span>
+            {portal.mode === 'demo' && (
+              <span className="tag tag-solid mono" style={{ fontSize: 10 }}>
+                DEMO
+              </span>
+            )}
             <span className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
               {portal.profile.loginId}
             </span>
           </div>
           <div style={{ fontSize: 18, fontWeight: 700, marginTop: 8 }}>{portal.profile.name}</div>
-          <div style={{ fontSize: 12, color: 'var(--ink-secondary)', marginTop: 2 }}>
-            {portal.profile.department}
-          </div>
+          {portal.profile.department && (
+            <div style={{ fontSize: 12, color: 'var(--ink-secondary)', marginTop: 2 }}>
+              {portal.profile.department}
+            </div>
+          )}
           {(portal.profile.gpa !== undefined || portal.profile.earnedCredits !== undefined) && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 3, marginTop: 8 }}>
               {portal.profile.gpa !== undefined && (

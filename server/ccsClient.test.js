@@ -257,6 +257,13 @@ test('CcsSessionClient parses exact NGU CCS2 TP01001.aspx and JP02001.aspx flex-
               </li>
             </ul>
           </section>
+          <section class="top-class">
+            <ul class="top-list">
+              <li class="top-list__item">
+                <a href="TP20001.aspx?id=5">授業改善アンケート 12/13まで</a>
+              </li>
+            </ul>
+          </section>
         </div>
       </body>
     </html>
@@ -315,6 +322,14 @@ test('CcsSessionClient parses exact NGU CCS2 TP01001.aspx and JP02001.aspx flex-
               <div class="flex-item todokenmei"><div class="flex-cell-value">予習課題提出</div></div>
               <div class="flex-item todonaiyou"><div class="flex-cell-value">期限までに提出してください</div></div>
             </li>
+            <li class="flex-row">
+              <div class="flex-item todokamoku"><div class="flex-cell-value"><a href="JP03001.aspx?jugyou_id=79901">基礎ゼミ</a></div></div>
+              <div class="flex-item category"><div class="flex-cell-value">アンケート</div></div>
+              <div class="flex-item todostdate"><div class="flex-cell-value">2026/12/12</div></div>
+              <div class="flex-item todoeddate"><div class="flex-cell-value">2027/01/15</div></div>
+              <div class="flex-item todokenmei"><div class="flex-cell-value">第10回理解度アンケート</div></div>
+              <div class="flex-item todonaiyou"><div class="flex-cell-value">回答してください</div></div>
+            </li>
           </ul>
         </div>
         <table id="ctl00_ContentMain_ctlGridTani">
@@ -337,6 +352,8 @@ test('CcsSessionClient parses exact NGU CCS2 TP01001.aspx and JP02001.aspx flex-
 
   // Profile & academic summary
   assert.equal(portal.profile.name, '名学 太郎');
+  assert.equal(portal.profile.campus, '');
+  assert.equal(portal.profile.department, '');
   assert.equal(portal.profile.year, '2026年度 / 秋学期');
   assert.equal(portal.profile.gpa, 2.64);
   assert.equal(portal.profile.earnedCredits, 24);
@@ -364,12 +381,19 @@ test('CcsSessionClient parses exact NGU CCS2 TP01001.aspx and JP02001.aspx flex-
   assert.equal(portal.courses[1].title, '集中特別講義');
   assert.equal(portal.courses[1].room, '翼101');
 
-  // Assignments from ctlTabelTodo (no nav pollution)
+  // Assignments from ctlTabelTodo (no nav pollution, no surveys)
   assert.equal(portal.assignments.length, 1);
   assert.equal(portal.assignments[0].courseTitle, 'データ表現技法');
   assert.equal(portal.assignments[0].title, '予習課題提出');
   assert.equal(portal.assignments[0].dueLabel, '01/11 まで');
   assert.equal(portal.assignments[0].urgent, true);
+
+  // Surveys separated cleanly
+  assert.equal(portal.surveys.length, 2);
+  assert.equal(portal.surveys[0].title, '授業改善アンケート');
+  assert.equal(portal.surveys[0].dueLabel, '12/13まで');
+  assert.equal(portal.surveys[1].title, '第10回理解度アンケート');
+  assert.equal(portal.surveys[1].courseTitle, '基礎ゼミ');
 
   // Notices from ctlLeftColumn (no nav items like 時間割・TODO or 個人情報)
   assert.equal(portal.notices.length, 2);

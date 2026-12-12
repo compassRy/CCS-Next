@@ -3,6 +3,7 @@ import {
   ArrowUpRight,
   ChevronRight,
   Clock,
+  ExternalLink,
   MapPin,
   User,
   Check,
@@ -17,6 +18,7 @@ import type {
   DayKey,
   NoticeItem,
   PortalPayload,
+  SurveyItem,
 } from '../types';
 
 interface HomeViewProps {
@@ -25,6 +27,7 @@ interface HomeViewProps {
   onSelectCourse: (course: CourseItem) => void;
   onSelectNotice: (notice: NoticeItem) => void;
   onToggleAssignment: (id: string) => void;
+  onToggleSurvey: (id: string) => void;
   onJumpTab: (tab: 'timetable' | 'notices' | 'portal') => void;
   onOpenLiveLink: (url?: string | null, postback?: { eventTarget: string; eventArgument: string } | null) => void;
 }
@@ -58,6 +61,7 @@ export function HomeView({
   onSelectCourse,
   onSelectNotice,
   onToggleAssignment,
+  onToggleSurvey,
   onJumpTab,
   onOpenLiveLink,
 }: HomeViewProps) {
@@ -91,6 +95,7 @@ export function HomeView({
     null;
 
   const pendingAssignments = portal.assignments.filter((a) => !a.completed);
+  const pendingSurveys = (portal.surveys || []).filter((s) => !s.completed);
 
   return (
     <motion.div
@@ -113,7 +118,7 @@ export function HomeView({
           }}
         >
           <span>{dateTag}</span>
-          <span>{portal.profile.campus}</span>
+          {portal.profile.campus && <span>{portal.profile.campus}</span>}
         </div>
         <h2
           style={{
@@ -125,9 +130,11 @@ export function HomeView({
           }}
         >
           {portal.profile.name}
-          <span style={{ fontSize: 14, fontWeight: 500, color: 'var(--ink-muted)', marginLeft: 8 }}>
-            {portal.profile.year || (portal.mode === 'live' ? 'CCS2 Live' : '')}
-          </span>
+          {portal.profile.year && (
+            <span style={{ fontSize: 14, fontWeight: 500, color: 'var(--ink-muted)', marginLeft: 8 }}>
+              {portal.profile.year}
+            </span>
+          )}
         </h2>
       </motion.section>
 
@@ -223,7 +230,7 @@ export function HomeView({
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
             <span className="tag tag-inv mono" style={{ fontSize: 10, letterSpacing: '0.1em' }}>
               <span className="pulse-dot-inv" />
-              LIVE SESSION ACTIVE
+              CCS2 接続済み
             </span>
             <ArrowUpRight size={16} />
           </div>
@@ -491,6 +498,80 @@ export function HomeView({
                   </span>
                 </motion.button>
                 {idx < portal.assignments.length - 1 && (
+                  <div className="hairline" style={{ margin: '0 12px', width: 'auto' }} />
+                )}
+              </div>
+            ))}
+          </div>
+        </motion.section>
+      )}
+
+      {/* Surveys / Questionnaires */}
+      {(portal.surveys || []).length > 0 && (
+        <motion.section variants={fadeUp}>
+          <div className="section-header">
+            <span className="section-title">アンケート</span>
+            <span className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
+              残り {pendingSurveys.length}
+            </span>
+          </div>
+
+          <div className="card" style={{ padding: 6 }}>
+            {(portal.surveys || []).map((item: SurveyItem, idx) => (
+              <div key={item.id}>
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.985 }}
+                  onClick={() => {
+                    if (item.url || item.postback) {
+                      onOpenLiveLink(item.url, item.postback);
+                    } else {
+                      onToggleSurvey(item.id);
+                    }
+                  }}
+                  style={{
+                    width: '100%',
+                    padding: '12px 12px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 12,
+                    textAlign: 'left',
+                    borderRadius: 14,
+                  }}
+                >
+                  <div style={{ flex: 1, minWidth: 0, opacity: item.completed ? 0.45 : 1 }}>
+                    <div
+                      style={{
+                        fontSize: 13,
+                        fontWeight: 600,
+                        textDecoration: item.completed ? 'line-through' : 'none',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {item.title}
+                    </div>
+                    {item.courseTitle && (
+                      <div style={{ fontSize: 11, color: 'var(--ink-muted)', marginTop: 2 }}>
+                        {item.courseTitle}
+                      </div>
+                    )}
+                  </div>
+
+                  <span
+                    className={`mono tag ${item.urgent && !item.completed ? 'tag-solid' : ''}`}
+                    style={{ fontSize: 10, padding: '3px 8px' }}
+                  >
+                    <Clock size={10} />
+                    {item.completed ? '回答済' : item.dueLabel}
+                  </span>
+
+                  {(item.url || item.postback) && (
+                    <ExternalLink size={14} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
+                  )}
+                </motion.button>
+                {idx < (portal.surveys || []).length - 1 && (
                   <div className="hairline" style={{ margin: '0 12px', width: 'auto' }} />
                 )}
               </div>

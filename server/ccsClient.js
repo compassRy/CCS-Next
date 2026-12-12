@@ -431,6 +431,7 @@ export class CcsSessionClient {
       noticesCount: merged.notices.length,
       alertsCount: merged.alerts.length,
       assignmentsCount: merged.assignments.length,
+      surveysCount: merged.surveys.length,
       menuLinksCount: merged.menuLinks.length,
     };
     this.lastSnapshots = snapshots;
@@ -1106,12 +1107,90 @@ function isUrgentDate(dateStr) {
   return diffDays >= -1 && diffDays <= 7;
 }
 
+function isSurveyTodoRow(category, subject) {
+  return /アンケート|Minute\s*Paper/i.test(category || '') || /アンケート/.test(subject || '');
+}
+
+export function extractSurveysFromHtml(html, pageUrl) {
+  const $ = cheerio.load(html);
+  const surveys = [];
+  const seen = new Set();
+
+  // 1. NGU CCS2 Top Page questionnaire section
+  const $leftCol = $('#ctl00_ContentMain_ctlLeftColumn');
+  if ($leftCol.length > 0) {
+    $leftCol.find('section.top-class li.top-list__item').each((_, el) => {
+      const $el = $(el);
+      const $a = $el.find('a').first();
+      const action = extractActionFromElement($, $a, pageUrl);
+      const text = cleanText($el.text());
+      if (!text || text.length < 4) return;
+      const dateMatch = text.match(/(\d{1,2}\/\d{1,2}(?:まで)?)/);
+      const title = cleanText(text.replace(dateMatch?.[0] || '', '')) || text;
+      if (!title || seen.has(title)) return;
+      seen.add(title);
+      surveys.push({
+        id: `live-survey-${surveys.length + 1}`,
+        title: title.slice(0, 120),
+        courseTitle: 'アンケート',
+        dueDate: dateMatch ? dateMatch[1] : '',
+        dueLabel: dateMatch ? dateMatch[1] : '回答待ち',
+        urgent: true,
+        completed: false,
+        url: action.url,
+        postback: action.postback,
+      });
+    });
+  }
+
+  // 2. NGU CCS2 TODO flex-list rows that are questionnaires / MinutePapers
+  const $todoContainer = $('#ctl00_ContentMain_ctlTabelTodo, [id*="Todo"].grid_list');
+  if ($todoContainer.length > 0) {
+    $todoContainer.find('ul.flex-list > li.flex-row:not(.flex-row-header)').each((_, rowEl) => {
+      const $row = $(rowEl);
+      const $courseVal = $row.find('.flex-item.todokamoku .flex-cell-value').first();
+      const courseTitle = cleanText($courseVal.text()) || 'アンケート';
+      const action = extractActionFromElement($, $courseVal.find('a').first(), pageUrl);
+      const category = cleanText($row.find('.flex-item.category .flex-cell-value').text());
+      const startDate = cleanText($row.find('.flex-item.todostdate .flex-cell-value').text());
+      const endDate = cleanText($row.find('.flex-item.todoeddate .flex-cell-value').text());
+      const subject = cleanText($row.find('.flex-item.todokenmei .flex-cell-value').text());
+      const content = cleanText($row.find('.flex-item.todonaiyou .flex-cell-value').text());
+
+      if (!isSurveyTodoRow(category, subject)) return;
+      const title = subject || content.slice(0, 80);
+      if (!title || seen.has(title)) return;
+      seen.add(title);
+
+      const dueDate = endDate || startDate;
+      const dueLabel = endDate ? `${endDate.replace(/^20\d{2}\//, '')} まで` : category || '回答待ち';
+      const urgent =
+        isUrgentDate(endDate) ||
+        /本日|今日|明日|締切|緊急|未回答/.test(`${subject} ${content} ${category}`);
+
+      surveys.push({
+        id: `live-survey-${surveys.length + 1}`,
+        title: title.slice(0, 120),
+        courseTitle: courseTitle.slice(0, 60),
+        dueDate,
+        dueLabel,
+        urgent,
+        completed: false,
+        url: action.url,
+        postback: action.postback,
+      });
+    });
+  }
+
+  return surveys.slice(0, 30);
+}
+
 export function extractAssignmentsFromHtml(html, pageUrl) {
   const $ = cheerio.load(html);
   const assignments = [];
   const seen = new Set();
 
-  // Priority 1: NGU CCS2 TODO flex-list (#ctl00_ContentMain_ctlTabelTodo)
+  // Priority 1: NGU CCS2 TODO flex-list (#ctl00_ContentMain_ctlTabelTodo) excluding surveys
   const $todoContainer = $('#ctl00_ContentMain_ctlTabelTodo, [id*="Todo"].grid_list');
   const hasTodoGrid = $todoContainer.length > 0;
   if (hasTodoGrid) {
@@ -1125,6 +1204,8 @@ export function extractAssignmentsFromHtml(html, pageUrl) {
       const endDate = cleanText($row.find('.flex-item.todoeddate .flex-cell-value').text());
       const subject = cleanText($row.find('.flex-item.todokenmei .flex-cell-value').text());
       const content = cleanText($row.find('.flex-item.todonaiyou .flex-cell-value').text());
+
+      if (isSurveyTodoRow(category, subject)) return;
 
       const title = subject || content.slice(0, 80);
       if (!title || seen.has(`${courseTitle}|${title}`)) return;
@@ -1150,33 +1231,7 @@ export function extractAssignmentsFromHtml(html, pageUrl) {
     });
   }
 
-  // Priority 2: NGU CCS2 Top Page questionnaire section
-  const $leftCol = $('#ctl00_ContentMain_ctlLeftColumn');
-  const hasLeftCol = $leftCol.length > 0;
-  if (hasLeftCol) {
-    $leftCol.find('section.top-class li.top-list__item').each((_, el) => {
-      const $el = $(el);
-      const $a = $el.find('a').first();
-      const action = extractActionFromElement($, $a, pageUrl);
-      const text = cleanText($el.text());
-      if (!text || text.length < 4 || seen.has(`アンケート|${text}`)) return;
-      seen.add(`アンケート|${text}`);
-      const dateMatch = text.match(/(\d{1,2}\/\d{1,2}(?:まで)?)/);
-      const title = cleanText(text.replace(dateMatch?.[0] || '', '')) || text;
-      assignments.push({
-        id: `live-assign-${assignments.length + 1}`,
-        courseTitle: 'アンケート',
-        title: title.slice(0, 120),
-        dueDate: dateMatch ? dateMatch[1] : '',
-        dueLabel: dateMatch ? dateMatch[1] : '回答待ち',
-        urgent: true,
-        completed: false,
-        url: action.url,
-        postback: action.postback,
-      });
-    });
-  }
-
+  const hasLeftCol = $('#ctl00_ContentMain_ctlLeftColumn').length > 0;
   if (hasTodoGrid || hasLeftCol) {
     return assignments.slice(0, 30);
   }
@@ -1187,7 +1242,7 @@ export function extractAssignmentsFromHtml(html, pageUrl) {
     if ($el.find('table').length > 0) return;
     const text = cleanText($el.text());
     if (text.length < 8 || text.length > 280) return;
-    if (!/課題|レポート|小テスト|アンケート|提出|締切|期限/.test(text)) return;
+    if (!/課題|レポート|小テスト|提出|締切|期限/.test(text)) return;
 
     const dateMatch = text.match(/(20\d{2}[\/.-]\d{1,2}[\/.-]\d{1,2}(?:\s+\d{1,2}:\d{2})?|\d{1,2}[\/月]\d{1,2}日?(?:\s+\d{1,2}:\d{2})?)/);
     const anchor = $el.find('a, input[type="submit"], button').first();
@@ -1343,6 +1398,14 @@ function mergeTimetableDataIntoPortal(target, source) {
     if (seenAssignments.has(assign.title) || target.assignments.length >= 30) continue;
     seenAssignments.add(assign.title);
     target.assignments.push({ ...assign, id: `live-assign-${target.assignments.length + 1}` });
+  }
+
+  const seenSurveys = new Set((target.surveys || []).map((s) => s.title));
+  if (!target.surveys) target.surveys = [];
+  for (const survey of source.surveys || []) {
+    if (seenSurveys.has(survey.title) || target.surveys.length >= 30) continue;
+    seenSurveys.add(survey.title);
+    target.surveys.push({ ...survey, id: `live-survey-${target.surveys.length + 1}` });
   }
 }
 
@@ -1601,7 +1664,7 @@ function extractNguLeftColumnNotices($, pageUrl) {
 
 export function parsePortalPage(html, pageUrl, loginId = '') {
   const $ = cheerio.load(html);
-  const title = cleanText($('title').text()) || '名古屋学院大学 CCS2';
+  const title = cleanText($('title').text()) || 'CCS2 ポータル';
 
   // Detect user name if displayed in header/welcome block
   let userName = '';
@@ -1708,6 +1771,7 @@ export function parsePortalPage(html, pageUrl, loginId = '') {
   const academicProfile = extractAcademicProfileFromHtml($);
   const courses = extractCoursesFromHtml(html, pageUrl);
   const assignments = extractAssignmentsFromHtml(html, pageUrl);
+  const surveys = extractSurveysFromHtml(html, pageUrl);
   applyAlertsToCourses(courses, alerts);
 
   // Clean reader view of the current portal page
@@ -1721,12 +1785,13 @@ export function parsePortalPage(html, pageUrl, loginId = '') {
     profile: {
       loginId,
       name: userName || loginId,
-      campus: '名古屋学院大学',
-      department: 'CCS2 ライブ接続中',
+      campus: '',
+      department: '',
       ...academicProfile,
     },
     courses,
     assignments,
+    surveys,
     menuLinks: menuLinks.slice(0, 80),
     notices: notices.slice(0, 40),
     alerts,

@@ -53,6 +53,18 @@ export interface AssignmentItem {
   postback?: PostbackAction | null;
 }
 
+export interface SurveyItem {
+  id: string;
+  title: string;
+  courseTitle?: string;
+  dueDate?: string;
+  dueLabel: string;
+  urgent: boolean;
+  completed: boolean;
+  url?: string | null;
+  postback?: PostbackAction | null;
+}
+
 export interface NoticeItem {
   id: string;
   title: string;
@@ -113,6 +125,7 @@ export interface PortalPayload {
   alerts: ClassAlert[];
   notices: NoticeItem[];
   assignments: AssignmentItem[];
+  surveys: SurveyItem[];
   menuLinks: MenuLinkItem[];
   cleanDocument?: CleanDocument | null;
 }

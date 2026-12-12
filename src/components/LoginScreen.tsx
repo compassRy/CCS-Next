@@ -90,7 +90,7 @@ export function LoginScreen({
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <span className="pulse-dot" />
           <span className="mono" style={{ fontSize: 11, letterSpacing: '0.1em', color: 'var(--ink-secondary)' }}>
-            NGU / CCS2
+            CCS2
           </span>
         </div>
 
@@ -168,8 +168,7 @@ export function LoginScreen({
                 lineHeight: 1.6,
               }}
             >
-              名古屋学院大学 キャンパスコミュニケーションサービスのための
-              ミニマルモバイルクライアント。
+              キャンパスコミュニケーションサービス（CCS2）ミニマルクライアント。
             </p>
           </div>
         </motion.div>
@@ -366,7 +365,7 @@ export function LoginScreen({
           color: 'var(--ink-muted)',
         }}
       >
-        UNOFFICIAL MINIMAL CLIENT · NGU CCS2
+        CCS MONO · CCS2 CLIENT
       </footer>
     </div>
   );

@@ -410,6 +410,17 @@ export const DEMO_PORTAL_DATA: PortalPayload = {
       unread: false,
     },
   ],
+  surveys: [
+    {
+      id: 's-1',
+      title: '秋学期 授業改善アンケート',
+      courseTitle: '教務課',
+      dueDate: '12/20',
+      dueLabel: '12/20まで',
+      urgent: false,
+      completed: false,
+    },
+  ],
   menuLinks: [
     { id: 'ml-1', label: '時間割・シラバス照会', section: '授業・時間割', description: '履修中科目の詳細・シラバス' },
     { id: 'ml-2', label: '休講・補講・教室変更一覧', section: '授業・時間割', description: '直近の授業変更情報' },

@@ -1,7 +1,7 @@
 {
-  "name": "CCS MONO — 名古屋学院大学ポータル",
+  "name": "CCS MONO",
   "short_name": "CCS MONO",
-  "description": "名古屋学院大学 CCS2 のためのミニマル・モノクロモバイルクライアント",
+  "description": "CCS2 ミニマル・モノクロクライアント",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
