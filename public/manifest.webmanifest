@@ -1,13 +1,13 @@
 {
-  "name": "CCS MONO",
-  "short_name": "CCS MONO",
-  "description": "CCS2 ミニマル・モノクロクライアント",
+  "name": "CCS",
+  "short_name": "CCS",
+  "description": "時間割・お知らせ・課題を確認できるCCSクライアント",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#ffffff",
-  "theme_color": "#ffffff",
+  "background_color": "#f6f6f4",
+  "theme_color": "#f6f6f4",
   "icons": [
     {
       "src": "/icon.svg",

@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from 'react';
-import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import {
   Bell,
   CalendarDays,
@@ -51,7 +50,7 @@ function normalizeLivePayload(raw: Record<string, unknown>): PortalPayload {
   return {
     mode: 'live',
     pageUrl: typeof raw.pageUrl === 'string' ? raw.pageUrl : undefined,
-    pageTitle: typeof raw.pageTitle === 'string' ? raw.pageTitle : 'CCS2 ポータル',
+    pageTitle: typeof raw.pageTitle === 'string' ? raw.pageTitle : 'CCS ポータル',
     fetchedAt: typeof raw.fetchedAt === 'string' ? raw.fetchedAt : new Date().toISOString(),
     profile: {
       loginId: profile.loginId || '',
@@ -79,9 +78,6 @@ export function App() {
     const saved = localStorage.getItem('ccs-mono-theme');
     return saved === 'dark' ? 'dark' : 'light';
   });
-  const [reducedMotion, setReducedMotion] = useState<boolean>(() => {
-    return localStorage.getItem('ccs-mono-motion') === 'calm';
-  });
 
   const [portal, setPortal] = useState<PortalPayload | null>(null);
   const [checkingSession, setCheckingSession] = useState(true);
@@ -92,7 +88,6 @@ export function App() {
   const [selectedCourse, setSelectedCourse] = useState<CourseItem | null>(null);
   const [selectedNotice, setSelectedNotice] = useState<NoticeItem | null>(null);
 
-  // Live CCS2 Reader sheet state
   const [readerOpen, setReaderOpen] = useState(false);
   const [readerLoading, setReaderLoading] = useState(false);
   const [readerHistory, setReaderHistory] = useState<CleanDocument[]>([]);
@@ -103,25 +98,19 @@ export function App() {
 
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(null), 2800);
+    const t = setTimeout(() => setToast(null), 2600);
     return () => clearTimeout(t);
   }, [toast]);
 
-  // Sync theme attribute & mobile browser theme-color
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
     localStorage.setItem('ccs-mono-theme', theme);
     const metaTheme = document.getElementById('meta-theme-color');
     const metaApple = document.getElementById('meta-apple-status');
-    if (metaTheme) metaTheme.setAttribute('content', theme === 'dark' ? '#050506' : '#ffffff');
+    if (metaTheme) metaTheme.setAttribute('content', theme === 'dark' ? '#111214' : '#ffffff');
     if (metaApple) metaApple.setAttribute('content', theme === 'dark' ? 'black-translucent' : 'default');
   }, [theme]);
 
-  useEffect(() => {
-    localStorage.setItem('ccs-mono-motion', reducedMotion ? 'calm' : 'dynamic');
-  }, [reducedMotion]);
-
-  // Check if a live CCS2 server session already exists
   useEffect(() => {
     let active = true;
     (async () => {
@@ -139,7 +128,7 @@ export function App() {
           }
         }
       } catch {
-        // Offline or static preview — stay on login screen
+        // Stay on login screen
       } finally {
         if (active) setCheckingSession(false);
       }
@@ -157,17 +146,15 @@ export function App() {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      throw new Error(data.error || 'CCS2へのログインに失敗しました。');
+      throw new Error(data.error || 'ログインに失敗しました。');
     }
     setPortal(normalizeLivePayload(data.portal));
     setActiveTab('home');
-    showToast('CCS2に接続しました');
   };
 
   const handleEnterDemo = () => {
     setPortal(structuredClone(DEMO_PORTAL_DATA));
     setActiveTab('home');
-    showToast('デモモードで起動しました');
   };
 
   const handleLogout = async () => {
@@ -193,13 +180,13 @@ export function App() {
           throw new Error(data.error || '更新に失敗しました');
         }
         setPortal(normalizeLivePayload(data.portal));
-        showToast('CCS2の最新情報を取得しました');
+        showToast('更新しました');
       } else {
-        await new Promise((r) => setTimeout(r, 450));
-        showToast('最新状態です（デモモード）');
+        await new Promise((r) => setTimeout(r, 300));
+        showToast('最新の状態です');
       }
     } catch (err) {
-      showToast(err instanceof Error ? err.message : '更新エラー');
+      showToast(err instanceof Error ? err.message : '更新に失敗しました');
     } finally {
       setRefreshing(false);
     }
@@ -258,7 +245,7 @@ export function App() {
     postback?: PostbackAction | null
   ) => {
     if (!portal || portal.mode !== 'live') {
-      showToast('ライブCCS2ログイン時に実ページを開けます');
+      showToast('ログイン後に開けます');
       return;
     }
     setReaderOpen(true);
@@ -311,7 +298,7 @@ export function App() {
       setActiveTab('notices');
       return;
     }
-    showToast(`「${item.label}」は実CCS2ログイン後に利用できます`);
+    showToast(`「${item.label}」はログイン後に利用できます`);
   };
 
   const handleCopyDiagnostics = async () => {
@@ -319,7 +306,7 @@ export function App() {
       const res = await fetch('/api/portal/debug');
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.diagnostics) {
-        throw new Error(data.error || '診断データの取得に失敗しました');
+        throw new Error(data.error || '構造データの取得に失敗しました');
       }
       const text = JSON.stringify(data.diagnostics, null, 2);
       if (navigator.clipboard?.writeText) {
@@ -334,7 +321,7 @@ export function App() {
         document.execCommand('copy');
         document.body.removeChild(ta);
       }
-      showToast('構造診断データをコピーしました');
+      showToast('構造データをコピーしました');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'コピーに失敗しました');
     }
@@ -351,246 +338,155 @@ export function App() {
     { id: 'portal', label: 'メニュー', icon: LayoutGrid },
   ];
 
+  const activeTitle = navTabs.find((t) => t.id === activeTab)?.label || 'ホーム';
+
   return (
-    <MotionConfig reducedMotion={reducedMotion ? 'always' : 'user'}>
-      <div className="app-viewport">
-        <div className="app-shell">
-          {/* Global Toast */}
-          <AnimatePresence>
-            {toast && (
-              <motion.div
-                className="toast-banner"
-                initial={{ opacity: 0, y: -18, x: '-50%', scale: 0.94 }}
-                animate={{ opacity: 1, y: 0, x: '-50%', scale: 1 }}
-                exit={{ opacity: 0, y: -12, x: '-50%', scale: 0.94 }}
-                transition={{ type: 'spring', stiffness: 420, damping: 30 }}
-              >
-                <span>{toast}</span>
-              </motion.div>
-            )}
-          </AnimatePresence>
+    <div className="app-viewport">
+      <div className="app-shell">
+        {toast && (
+          <div className="toast-banner" role="status">
+            <span>{toast}</span>
+          </div>
+        )}
 
-          {checkingSession ? (
-            <div style={{ flex: 1, display: 'grid', placeItems: 'center' }}>
-              <motion.div
-                initial={{ opacity: 0, scale: 0.9 }}
-                animate={{ opacity: 1, scale: 1 }}
-                style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}
-              >
-                <div className="brand-cube" style={{ width: 44, height: 44, fontSize: 15, borderRadius: 14 }}>
-                  C.
-                </div>
-                <span className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)', letterSpacing: '0.12em' }}>
-                  CCS MONO
-                </span>
-              </motion.div>
-            </div>
-          ) : !portal ? (
-            <LoginScreen
-              theme={theme}
-              onToggleTheme={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
-              onLogin={handleLogin}
-              onEnterDemo={handleEnterDemo}
-            />
-          ) : (
-            <>
-              {/* Sticky Glassmorphic Top Header */}
-              <header className="top-header">
-                <div className="brand-mark">
-                  <div className="brand-cube">C.</div>
-                  <div className="brand-titles">
-                    <span className="brand-name">CCS MONO</span>
-                  </div>
-                </div>
-
-                <div className="header-actions">
-                  {portal.mode === 'demo' && (
-                    <span className="mode-pill">
-                      <span className="pulse-dot" />
-                      DEMO
-                    </span>
-                  )}
-
-                  <motion.button
-                    type="button"
-                    whileTap={{ scale: 0.9 }}
-                    onClick={handleRefresh}
-                    className="icon-btn"
-                    aria-label="最新情報に更新"
-                  >
-                    <RefreshCw size={15} className={refreshing ? 'spin' : ''} />
-                  </motion.button>
-
-                  <motion.button
-                    type="button"
-                    whileTap={{ scale: 0.9 }}
-                    onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
-                    className="icon-btn"
-                    aria-label="テーマ切替"
-                  >
-                    <AnimatePresence mode="wait" initial={false}>
-                      <motion.span
-                        key={theme}
-                        initial={{ rotate: -65, opacity: 0, scale: 0.6 }}
-                        animate={{ rotate: 0, opacity: 1, scale: 1 }}
-                        exit={{ rotate: 65, opacity: 0, scale: 0.6 }}
-                        transition={{ duration: 0.2 }}
-                        style={{ display: 'grid', placeItems: 'center' }}
-                      >
-                        {theme === 'light' ? <Moon size={15} /> : <Sun size={15} />}
-                      </motion.span>
-                    </AnimatePresence>
-                  </motion.button>
-                </div>
-              </header>
-
-              {/* Main View Area */}
-              <main className="app-content">
-                <AnimatePresence mode="wait">
-                  {activeTab === 'home' && (
-                    <motion.div
-                      key="tab-home"
-                      initial={{ opacity: 0, y: 10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -8 }}
-                      transition={{ duration: 0.2 }}
-                    >
-                      <HomeView
-                        portal={portal}
-                        todayKey={todayKey}
-                        onSelectCourse={setSelectedCourse}
-                        onSelectNotice={handleSelectNotice}
-                        onToggleAssignment={handleToggleAssignment}
-                        onToggleSurvey={handleToggleSurvey}
-                        onJumpTab={setActiveTab}
-                        onOpenLiveLink={handleOpenLiveLink}
-                      />
-                    </motion.div>
-                  )}
-
-                  {activeTab === 'timetable' && (
-                    <motion.div
-                      key="tab-timetable"
-                      initial={{ opacity: 0, y: 10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -8 }}
-                      transition={{ duration: 0.2 }}
-                    >
-                      <TimetableView
-                        portal={portal}
-                        initialDay={todayKey}
-                        onSelectCourse={setSelectedCourse}
-                        onOpenLiveLink={handleOpenLiveLink}
-                        onCopyDiagnostics={handleCopyDiagnostics}
-                      />
-                    </motion.div>
-                  )}
-
-                  {activeTab === 'notices' && (
-                    <motion.div
-                      key="tab-notices"
-                      initial={{ opacity: 0, y: 10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -8 }}
-                      transition={{ duration: 0.2 }}
-                    >
-                      <NoticesView
-                        notices={portal.notices}
-                        onSelectNotice={handleSelectNotice}
-                        onMarkAllRead={handleMarkAllRead}
-                      />
-                    </motion.div>
-                  )}
-
-                  {activeTab === 'portal' && (
-                    <motion.div
-                      key="tab-portal"
-                      initial={{ opacity: 0, y: 10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -8 }}
-                      transition={{ duration: 0.2 }}
-                    >
-                      <PortalView
-                        portal={portal}
-                        theme={theme}
-                        reducedMotion={reducedMotion}
-                        onToggleTheme={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
-                        onToggleMotion={() => setReducedMotion((v) => !v)}
-                        onOpenMenuLink={handleOpenMenuLink}
-                        onOpenCurrentLiveDoc={() => {
-                          if (portal.cleanDocument) {
-                            setReaderHistory([portal.cleanDocument]);
-                            setReaderOpen(true);
-                          }
-                        }}
-                        onCopyDiagnostics={handleCopyDiagnostics}
-                        onLogout={handleLogout}
-                      />
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </main>
-
-              {/* Floating Pill Bottom Navigation */}
-              <div className="bottom-nav-wrap">
-                <nav className="bottom-nav" aria-label="メインナビゲーション">
-                  {navTabs.map((tab) => {
-                    const Icon = tab.icon;
-                    const active = activeTab === tab.id;
-                    return (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        onClick={() => setActiveTab(tab.id)}
-                        className={`nav-item ${active ? 'active' : ''}`}
-                      >
-                        {active && (
-                          <motion.span
-                            layoutId="bottom-nav-pill"
-                            className="nav-active-pill"
-                            transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                          />
-                        )}
-                        <Icon size={19} strokeWidth={active ? 2.2 : 1.8} />
-                        <span className="nav-label">{tab.label}</span>
-                        {tab.hasBadge && <span className="nav-badge" />}
-                      </button>
-                    );
-                  })}
-                </nav>
+        {checkingSession ? (
+          <div style={{ flex: 1, display: 'grid', placeItems: 'center' }}>
+            <span style={{ fontSize: 13, color: 'var(--ink-muted)' }}>読み込み中...</span>
+          </div>
+        ) : !portal ? (
+          <LoginScreen
+            theme={theme}
+            onToggleTheme={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
+            onLogin={handleLogin}
+            onEnterDemo={handleEnterDemo}
+          />
+        ) : (
+          <>
+            <header className="top-header">
+              <div className="header-left">
+                <h1 className="header-title">{activeTitle}</h1>
+                {portal.mode === 'demo' && <span className="badge-neutral">デモ</span>}
               </div>
 
-              {/* Detail Bottom Sheets */}
-              <CourseDetailSheet
-                course={selectedCourse}
-                onClose={() => setSelectedCourse(null)}
-                onNotify={showToast}
-                onOpenLive={handleOpenLiveLink}
-              />
+              <div className="header-actions">
+                <button
+                  type="button"
+                  onClick={handleRefresh}
+                  className="icon-btn"
+                  aria-label="更新"
+                >
+                  <RefreshCw size={17} className={refreshing ? 'spin' : ''} />
+                </button>
 
-              <NoticeDetailSheet
-                notice={selectedNotice}
-                onClose={() => setSelectedNotice(null)}
-                onOpenLive={handleOpenLiveLink}
-              />
+                <button
+                  type="button"
+                  onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
+                  className="icon-btn"
+                  aria-label="テーマ切替"
+                >
+                  {theme === 'light' ? <Moon size={17} /> : <Sun size={17} />}
+                </button>
+              </div>
+            </header>
 
-              <LiveReaderSheet
-                open={readerOpen}
-                loading={readerLoading}
-                document={currentReaderDoc}
-                canGoBack={readerHistory.length > 1}
-                onBack={() => setReaderHistory((prev) => prev.slice(0, -1))}
-                onClose={() => {
-                  setReaderOpen(false);
-                  setReaderHistory([]);
-                }}
-                onNavigate={handleOpenLiveLink}
-              />
-            </>
-          )}
-        </div>
+            <main className="app-content">
+              {activeTab === 'home' && (
+                <HomeView
+                  portal={portal}
+                  todayKey={todayKey}
+                  onSelectCourse={setSelectedCourse}
+                  onSelectNotice={handleSelectNotice}
+                  onToggleAssignment={handleToggleAssignment}
+                  onToggleSurvey={handleToggleSurvey}
+                  onJumpTab={setActiveTab}
+                  onOpenLiveLink={handleOpenLiveLink}
+                />
+              )}
+
+              {activeTab === 'timetable' && (
+                <TimetableView
+                  portal={portal}
+                  initialDay={todayKey}
+                  onSelectCourse={setSelectedCourse}
+                  onOpenLiveLink={handleOpenLiveLink}
+                  onCopyDiagnostics={handleCopyDiagnostics}
+                />
+              )}
+
+              {activeTab === 'notices' && (
+                <NoticesView
+                  notices={portal.notices}
+                  onSelectNotice={handleSelectNotice}
+                  onMarkAllRead={handleMarkAllRead}
+                />
+              )}
+
+              {activeTab === 'portal' && (
+                <PortalView
+                  portal={portal}
+                  theme={theme}
+                  onToggleTheme={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
+                  onOpenMenuLink={handleOpenMenuLink}
+                  onOpenCurrentLiveDoc={() => {
+                    if (portal.cleanDocument) {
+                      setReaderHistory([portal.cleanDocument]);
+                      setReaderOpen(true);
+                    }
+                  }}
+                  onCopyDiagnostics={handleCopyDiagnostics}
+                  onLogout={handleLogout}
+                />
+              )}
+            </main>
+
+            <nav className="bottom-nav" aria-label="メインメニュー">
+              {navTabs.map((tab) => {
+                const Icon = tab.icon;
+                const active = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`nav-item ${active ? 'active' : ''}`}
+                  >
+                    <Icon size={20} strokeWidth={active ? 2.2 : 1.75} />
+                    <span className="nav-label">{tab.label}</span>
+                    {tab.hasBadge && <span className="nav-badge" />}
+                  </button>
+                );
+              })}
+            </nav>
+
+            <CourseDetailSheet
+              course={selectedCourse}
+              onClose={() => setSelectedCourse(null)}
+              onNotify={showToast}
+              onOpenLive={handleOpenLiveLink}
+            />
+
+            <NoticeDetailSheet
+              notice={selectedNotice}
+              onClose={() => setSelectedNotice(null)}
+              onOpenLive={handleOpenLiveLink}
+            />
+
+            <LiveReaderSheet
+              open={readerOpen}
+              loading={readerLoading}
+              document={currentReaderDoc}
+              canGoBack={readerHistory.length > 1}
+              onBack={() => setReaderHistory((prev) => prev.slice(0, -1))}
+              onClose={() => {
+                setReaderOpen(false);
+                setReaderHistory([]);
+              }}
+              onNavigate={handleOpenLiveLink}
+            />
+          </>
+        )}
       </div>
-    </MotionConfig>
+    </div>
   );
 }
 
