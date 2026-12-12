@@ -1,5 +1,5 @@
 export type ThemeMode = 'light' | 'dark';
-export type AppTab = 'home' | 'timetable' | 'messages' | 'notices' | 'portal';
+export type AppTab = 'home' | 'timetable' | 'messages' | 'notices' | 'portal' | 'settings';
 export type DayKey = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
 export type MessageFolder = 'all' | 'jugyou' | 'hitudoku' | 'soudan' | 'reply';
 

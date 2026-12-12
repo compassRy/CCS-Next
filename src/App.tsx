@@ -10,6 +10,7 @@ import {
   MessageSquarePlus,
   Moon,
   RefreshCw,
+  Settings,
   Sun,
 } from 'lucide-react';
 import {
@@ -25,6 +26,8 @@ import { CoursePageView } from './components/CoursePageView';
 import { MessagesView } from './components/MessagesView';
 import { NoticesView } from './components/NoticesView';
 import { PortalView } from './components/PortalView';
+import { SettingsView } from './components/SettingsView';
+import { InstallAppSheet } from './components/InstallAppSheet';
 import { FeedbackSheet } from './components/FeedbackSheet';
 import { MessageDetailSheet } from './components/MessageDetailSheet';
 import {
@@ -47,6 +50,19 @@ import type {
   PostbackAction,
   ThemeMode,
 } from './types';
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
+}
+
+const INSTALL_DISMISSED_KEY = 'vibe-ccs-install-dismissed';
+
+function checkStandaloneMode(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (window.matchMedia('(display-mode: standalone)').matches) return true;
+  return Boolean((window.navigator as { standalone?: boolean }).standalone);
+}
 
 function buildDemoMessageList(items: CcsMessageItem[], folder: MessageFolder): CcsMessageListData {
   const counts = {
@@ -147,6 +163,24 @@ export function App() {
     typeof window !== 'undefined' ? window.matchMedia('(min-width: 1024px)').matches : false
   );
 
+  // PWA Install Prompt state
+  const [deferredInstallPrompt, setDeferredInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [isStandalone, setIsStandalone] = useState<boolean>(() => checkStandaloneMode());
+  const [installDismissedPermanent, setInstallDismissedPermanent] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(INSTALL_DISMISSED_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [installDismissedSession, setInstallDismissedSession] = useState(false);
+  const [installSheetOpen, setInstallSheetOpen] = useState(false);
+  const [installingApp, setInstallingApp] = useState(false);
+
+  const showToast = useCallback((message: string) => {
+    setToast(message);
+  }, []);
+
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const mq = window.matchMedia('(min-width: 1024px)');
@@ -155,6 +189,41 @@ export function App() {
     mq.addEventListener('change', onChange);
     return () => mq.removeEventListener('change', onChange);
   }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setDeferredInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+    const onAppInstalled = () => {
+      setIsStandalone(true);
+      setDeferredInstallPrompt(null);
+      setInstallSheetOpen(false);
+      showToast('ホーム画面に追加しました');
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onAppInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onAppInstalled);
+    };
+  }, [showToast]);
+
+  useEffect(() => {
+    if (!portal || isStandalone || installDismissedPermanent || installDismissedSession) return;
+    const ua = navigator.userAgent || '';
+    const isMobile =
+      window.innerWidth < 768 ||
+      /iPhone|iPad|iPod|Android/i.test(ua) ||
+      Boolean(deferredInstallPrompt);
+    if (!isMobile) return;
+
+    const timer = window.setTimeout(() => {
+      setInstallSheetOpen(true);
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [portal, isStandalone, installDismissedPermanent, installDismissedSession, deferredInstallPrompt]);
 
   // CCS Messages state
   const [messageFolder, setMessageFolder] = useState<MessageFolder>('all');
@@ -170,10 +239,6 @@ export function App() {
   const [messageDetailError, setMessageDetailError] = useState<string | null>(null);
   const [selectedMessagePreview, setSelectedMessagePreview] = useState<CcsMessageItem | null>(null);
   const [messageDetail, setMessageDetail] = useState<CcsMessageDetail | null>(null);
-
-  const showToast = useCallback((message: string) => {
-    setToast(message);
-  }, []);
 
   useEffect(() => {
     if (!toast) return;
@@ -644,6 +709,56 @@ export function App() {
     }
   };
 
+  const handleDismissInstallSheet = (dontShowAgain: boolean) => {
+    setInstallSheetOpen(false);
+    setInstallDismissedSession(true);
+    if (dontShowAgain) {
+      try {
+        localStorage.setItem(INSTALL_DISMISSED_KEY, '1');
+      } catch {
+        // Ignore storage quota/mode error
+      }
+      setInstallDismissedPermanent(true);
+    }
+  };
+
+  const handleToggleInstallPromptAuto = () => {
+    const nextDismissed = !installDismissedPermanent;
+    setInstallDismissedPermanent(nextDismissed);
+    try {
+      if (nextDismissed) {
+        localStorage.setItem(INSTALL_DISMISSED_KEY, '1');
+      } else {
+        localStorage.removeItem(INSTALL_DISMISSED_KEY);
+        setInstallDismissedSession(false);
+      }
+    } catch {
+      // Ignore storage error
+    }
+    showToast(
+      nextDismissed
+        ? 'ダウンロード案内の自動表示をオフにしました'
+        : 'ダウンロード案内の自動表示をオンにしました'
+    );
+  };
+
+  const handleTriggerNativeInstall = async () => {
+    if (!deferredInstallPrompt || installingApp) return;
+    setInstallingApp(true);
+    try {
+      await deferredInstallPrompt.prompt();
+      const choice = await deferredInstallPrompt.userChoice;
+      if (choice.outcome === 'accepted') {
+        setDeferredInstallPrompt(null);
+        setInstallSheetOpen(false);
+      }
+    } catch {
+      showToast('ブラウザのメニューから「ホーム画面に追加」をお試しください');
+    } finally {
+      setInstallingApp(false);
+    }
+  };
+
   const todayKey = getTodayDayKey();
   const unreadNoticeCount = portal ? portal.notices.filter((n) => n.unread).length : 0;
   const currentReaderDoc = readerHistory.length > 0 ? readerHistory[readerHistory.length - 1] : null;
@@ -671,6 +786,7 @@ export function App() {
     { id: 'messages', label: 'メッセージ', icon: Mail, badgeCount: messageUnreadCount },
     { id: 'notices', label: 'お知らせ', icon: Bell, hasBadge: unreadNoticeCount > 0 },
     { id: 'portal', label: 'メニュー', icon: LayoutGrid },
+    { id: 'settings', label: '設定', icon: Settings },
   ];
 
   return (
@@ -989,7 +1105,7 @@ export function App() {
                             onMarkAllRead={handleMarkAllRead}
                           />
                         </motion.div>
-                      ) : (
+                      ) : activeTab === 'portal' ? (
                         <motion.div
                           key="tab-portal"
                           initial={{ opacity: 0, y: 10 }}
@@ -999,10 +1115,6 @@ export function App() {
                         >
                           <PortalView
                             portal={portal}
-                            theme={theme}
-                            reducedMotion={reducedMotion}
-                            onToggleTheme={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
-                            onToggleMotion={() => setReducedMotion((v) => !v)}
                             onOpenMenuLink={handleOpenMenuLink}
                             onOpenCurrentLiveDoc={() => {
                               if (portal.cleanDocument) {
@@ -1010,6 +1122,27 @@ export function App() {
                                 setReaderOpen(true);
                               }
                             }}
+                          />
+                        </motion.div>
+                      ) : (
+                        <motion.div
+                          key="tab-settings"
+                          initial={{ opacity: 0, y: 10 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -8 }}
+                          transition={{ duration: 0.2 }}
+                        >
+                          <SettingsView
+                            portal={portal}
+                            theme={theme}
+                            reducedMotion={reducedMotion}
+                            isStandalone={isStandalone}
+                            canNativeInstall={Boolean(deferredInstallPrompt)}
+                            installPromptDismissed={installDismissedPermanent}
+                            onToggleTheme={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
+                            onToggleMotion={() => setReducedMotion((v) => !v)}
+                            onOpenInstallGuide={() => setInstallSheetOpen(true)}
+                            onToggleInstallPromptAuto={handleToggleInstallPromptAuto}
                             onCopyDiagnostics={handleCopyDiagnostics}
                             onOpenFeedback={() => setFeedbackOpen(true)}
                             onLogout={handleLogout}
@@ -1105,6 +1238,16 @@ export function App() {
                 onClose={() => setFeedbackOpen(false)}
                 currentTab={activeTab}
                 onSubmitted={showToast}
+              />
+
+              <InstallAppSheet
+                open={installSheetOpen}
+                isStandalone={isStandalone}
+                hasNativePrompt={Boolean(deferredInstallPrompt)}
+                installing={installingApp}
+                defaultDontShowAgain={installDismissedPermanent}
+                onTriggerNativeInstall={handleTriggerNativeInstall}
+                onDismiss={handleDismissInstallSheet}
               />
             </>
           )}
