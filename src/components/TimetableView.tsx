@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Calendar, ChevronRight, Copy, Grid3X3, List, MapPin, User, ExternalLink } from 'lucide-react';
-import { DAY_META, PERIOD_TIMES, SAT_META } from '../data/demoData';
+import { DAY_META, PERIOD_TIMES } from '../data/demoData';
 import type { CourseItem, DayKey, MenuLinkItem, PortalPayload } from '../types';
 
 interface TimetableViewProps {
@@ -19,15 +19,11 @@ export function TimetableView({
   onOpenLiveLink,
   onCopyDiagnostics,
 }: TimetableViewProps) {
-  const hasSaturday = portal.courses.some((c) => c.day === 'sat');
-  const hasSixthPeriod = portal.courses.some((c) => c.period === 6);
-  const days = hasSaturday ? [...DAY_META, SAT_META] : DAY_META;
-  const periods: (1 | 2 | 3 | 4 | 5 | 6)[] = hasSixthPeriod ? [1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5];
+  const days = DAY_META;
+  const periods: (1 | 2 | 3 | 4 | 5 | 6)[] = [1, 2, 3, 4, 5, 6];
 
   const [viewMode, setViewMode] = useState<'day' | 'week'>('day');
-  const [selectedDay, setSelectedDay] = useState<DayKey>(
-    initialDay === 'sat' && !hasSaturday ? 'fri' : initialDay
-  );
+  const [selectedDay, setSelectedDay] = useState<DayKey>(initialDay);
 
   const dayCourses = portal.courses
     .filter((c) => c.day === selectedDay)
@@ -146,8 +142,8 @@ export function TimetableView({
               <div
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: `repeat(${days.length}, 1fr)`,
-                  gap: 6,
+                  gridTemplateColumns: 'repeat(7, 1fr)',
+                  gap: 3,
                   padding: 4,
                   borderRadius: 18,
                   background: 'var(--bg-muted)',
@@ -164,7 +160,7 @@ export function TimetableView({
                       onClick={() => setSelectedDay(day.key)}
                       style={{
                         position: 'relative',
-                        padding: '10px 4px',
+                        padding: '8px 2px',
                         borderRadius: 14,
                         display: 'flex',
                         flexDirection: 'column',
@@ -188,10 +184,10 @@ export function TimetableView({
                           }}
                         />
                       )}
-                      <span className="mono" style={{ fontSize: 9, opacity: 0.72, letterSpacing: '0.08em' }}>
+                      <span className="mono" style={{ fontSize: 8.5, opacity: 0.72, letterSpacing: '0.06em' }}>
                         {day.en}
                       </span>
-                      <span style={{ fontSize: 15, fontWeight: 700 }}>{day.short}</span>
+                      <span style={{ fontSize: 14, fontWeight: 700 }}>{day.short}</span>
                       <span
                         style={{
                           width: 4,
@@ -368,14 +364,14 @@ export function TimetableView({
               style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
             >
               {/* Week Header Row */}
-              <div className="week-grid" style={{ gridTemplateColumns: `28px repeat(${days.length}, 1fr)` }}>
+              <div className="week-grid">
                 <div />
                 {days.map((d) => (
                   <div
                     key={d.key}
                     style={{
                       textAlign: 'center',
-                      fontSize: 12,
+                      fontSize: 11.5,
                       fontWeight: 700,
                       paddingBottom: 4,
                       color: d.key === initialDay ? 'var(--ink)' : 'var(--ink-muted)',
@@ -388,11 +384,7 @@ export function TimetableView({
 
               {/* Periods x Days */}
               {periods.map((period) => (
-                <div
-                  key={period}
-                  className="week-grid"
-                  style={{ gridTemplateColumns: `28px repeat(${days.length}, 1fr)` }}
-                >
+                <div key={period} className="week-grid">
                   <div
                     className="mono"
                     style={{
@@ -400,7 +392,7 @@ export function TimetableView({
                       flexDirection: 'column',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      fontSize: 11,
+                      fontSize: 10.5,
                       fontWeight: 600,
                       color: 'var(--ink-muted)',
                     }}
@@ -430,7 +422,7 @@ export function TimetableView({
                       >
                         <span
                           style={{
-                            fontSize: 10.5,
+                            fontSize: 9.5,
                             fontWeight: 700,
                             lineHeight: 1.25,
                             display: '-webkit-box',
@@ -444,7 +436,7 @@ export function TimetableView({
                         <span
                           className="mono"
                           style={{
-                            fontSize: 9,
+                            fontSize: 8.5,
                             opacity: 0.72,
                             overflow: 'hidden',
                             textOverflow: 'ellipsis',

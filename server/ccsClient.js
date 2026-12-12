@@ -715,6 +715,7 @@ function parseDayKey(text) {
   if (/^(?:木(?:曜|曜日)?|THU(?:RSDAY)?)$/i.test(t) || /(?:^|[\s(])木(?:曜日?)?(?:$|[\s)])/.test(t)) return 'thu';
   if (/^(?:金(?:曜|曜日)?|FRI(?:DAY)?)$/i.test(t) || /(?:^|[\s(])金(?:曜日?)?(?:$|[\s)])/.test(t)) return 'fri';
   if (/^(?:土(?:曜|曜日)?|SAT(?:URDAY)?)$/i.test(t) || /(?:^|[\s(])土(?:曜日?)?(?:$|[\s)])/.test(t)) return 'sat';
+  if (/^(?:日(?:曜|曜日)?|SUN(?:DAY)?)$/i.test(t) || /(?:^|[\s(])日(?:曜日?)?(?:$|[\s)])/.test(t)) return 'sun';
   return null;
 }
 
@@ -969,7 +970,7 @@ export function extractCoursesFromHtml(html, pageUrl) {
     foundFlex++;
 
     const pairText = normalizeFullwidth(cleanText($row.find('.flex-item.pyoubijigen .flex-cell-value').text()));
-    const pairMatch = pairText.match(/([月火水木金土])\s*([1-6])/);
+    const pairMatch = pairText.match(/([月火水木金土日])\s*([1-6])/);
     if (pairMatch) {
       const pairDay = parseDayKey(pairMatch[1]);
       const pairPeriod = Number(pairMatch[2]);
@@ -1065,13 +1066,13 @@ export function extractCoursesFromHtml(html, pageUrl) {
 
   // Strategy 3: List/row fallback (e.g. "月1限 現代社会学 曙201")
   if (courses.length === 0) {
-    const dayMap = { 月: 'mon', 火: 'tue', 水: 'wed', 木: 'thu', 金: 'fri', 土: 'sat' };
+    const dayMap = { 月: 'mon', 火: 'tue', 水: 'wed', 木: 'thu', 金: 'fri', 土: 'sat', 日: 'sun' };
     $('tr, li').each((_, el) => {
       const $el = $(el);
       if ($el.find('table').length > 0) return;
       const text = cleanText($el.text());
       if (text.length < 6 || text.length > 220) return;
-      const m = text.match(/([月火水木金土])(?:曜日?)?\s*[・･\/\-]?\s*([1-6１-６])(?:限|時限|校時)/);
+      const m = text.match(/([月火水木金土日])(?:曜日?)?\s*[・･\/\-]?\s*([1-6１-６])(?:限|時限|校時)/);
       if (!m) return;
       const day = dayMap[m[1]];
       const period = Number(normalizeFullwidth(m[2]));
@@ -1221,9 +1222,9 @@ export function applyAlertsToCourses(courses, alerts) {
   if (!Array.isArray(courses) || !Array.isArray(alerts) || courses.length === 0 || alerts.length === 0) {
     return;
   }
-  const dayMap = { 月: 'mon', 火: 'tue', 水: 'wed', 木: 'thu', 金: 'fri', 土: 'sat' };
+  const dayMap = { 月: 'mon', 火: 'tue', 水: 'wed', 木: 'thu', 金: 'fri', 土: 'sat', 日: 'sun' };
   for (const alert of alerts) {
-    const slotMatch = normalizeFullwidth(`${alert.course} ${alert.detail}`).match(/\[([月火水木金土])([1-6])\]/);
+    const slotMatch = normalizeFullwidth(`${alert.course} ${alert.detail}`).match(/\[([月火水木金土日])([1-6])\]/);
     const slotDay = slotMatch ? dayMap[slotMatch[1]] : null;
     const slotPeriod = slotMatch ? Number(slotMatch[2]) : null;
 

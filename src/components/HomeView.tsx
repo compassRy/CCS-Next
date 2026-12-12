@@ -72,7 +72,7 @@ export function HomeView({
 
   const fallbackDay =
     todayCourses.length === 0
-      ? (['mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const).find((d) =>
+      ? (['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const).find((d) =>
           portal.courses.some((c) => c.day === d)
         ) || null
       : null;

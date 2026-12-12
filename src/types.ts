@@ -1,6 +1,6 @@
 export type ThemeMode = 'light' | 'dark';
 export type AppTab = 'home' | 'timetable' | 'notices' | 'portal';
-export type DayKey = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat';
+export type DayKey = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
 
 export interface PostbackAction {
   eventTarget: string;

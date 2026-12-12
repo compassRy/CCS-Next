@@ -288,6 +288,18 @@ test('CcsSessionClient parses exact NGU CCS2 TP01001.aspx and JP02001.aspx flex-
               <div class="flex-item enqanscnt"><div class="flex-cell-value">&nbsp;</div></div>
               <div class="flex-item stestkekka"><div class="flex-cell-value">&nbsp;</div></div>
             </li>
+            <li class="flex-row">
+              <div class="flex-item youbiname"><div class="flex-cell-value">日</div></div>
+              <div class="flex-item jigenname"><div class="flex-cell-value">６</div></div>
+              <div class="flex-item kamokuname"><div class="flex-cell-value"><a href="JP03001.aspx?jugyou_id=79999">集中特別講義</a></div></div>
+              <div class="flex-item kamoku_bunrui_rname"><div class="flex-cell-value">自由選択</div></div>
+              <div class="flex-item tantoname"><div class="flex-cell-value">鈴木</div></div>
+              <div class="flex-item kyousitu"><div class="flex-cell-value">翼１０１</div></div>
+              <div class="flex-item pyoubijigen"><div class="flex-cell-value">&nbsp;</div></div>
+              <div class="flex-item infoicons"><div class="flex-cell-value"></div></div>
+              <div class="flex-item syucnt"><div class="flex-cell-value">4/4</div></div>
+              <div class="flex-item tani"><div class="flex-cell-value">2</div></div>
+            </li>
           </ul>
         </div>
         <div id="ctl00_ContentMain_ctlTabelTodo" class="grid_list">
@@ -331,8 +343,8 @@ test('CcsSessionClient parses exact NGU CCS2 TP01001.aspx and JP02001.aspx flex-
   assert.equal(portal.profile.inProgressCredits, 22);
   assert.equal(portal.profile.requiredCredits, 124);
 
-  // Courses from flex-list
-  assert.equal(portal.courses.length, 1);
+  // Courses from flex-list (including Sunday Period 6)
+  assert.equal(portal.courses.length, 2);
   assert.equal(portal.courses[0].day, 'mon');
   assert.equal(portal.courses[0].period, 2);
   assert.equal(portal.courses[0].title, '日本語表現');
@@ -344,6 +356,13 @@ test('CcsSessionClient parses exact NGU CCS2 TP01001.aspx and JP02001.aspx flex-
   assert.equal(portal.courses[0].totalSessions, 12);
   assert.equal(portal.courses[0].attendanceRate, 92);
   assert.equal(portal.courses[0].url, 'https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Jugyo/JP03001.aspx?jugyou_id=78815');
+
+  assert.equal(portal.courses[1].day, 'sun');
+  assert.equal(portal.courses[1].period, 6);
+  assert.equal(portal.courses[1].startTime, '18:10');
+  assert.equal(portal.courses[1].endTime, '19:40');
+  assert.equal(portal.courses[1].title, '集中特別講義');
+  assert.equal(portal.courses[1].room, '翼101');
 
   // Assignments from ctlTabelTodo (no nav pollution)
   assert.equal(portal.assignments.length, 1);

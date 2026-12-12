@@ -688,16 +688,18 @@ a {
 /* Week Grid */
 .week-grid {
   display: grid;
-  grid-template-columns: 28px repeat(5, 1fr);
-  gap: 6px;
+  grid-template-columns: 20px repeat(7, minmax(0, 1fr));
+  gap: 4px;
 }
 
 .week-cell {
-  min-height: 76px;
-  border-radius: 12px;
+  min-height: 68px;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 10px;
   border: 1px solid var(--border);
   background: var(--surface);
-  padding: 7px 6px;
+  padding: 5px 4px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;

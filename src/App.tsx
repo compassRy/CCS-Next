@@ -34,8 +34,16 @@ import type {
 
 function getTodayDayKey(): DayKey {
   const d = new Date().getDay();
-  const map: Record<number, DayKey> = { 1: 'mon', 2: 'tue', 3: 'wed', 4: 'thu', 5: 'fri' };
-  return map[d] || 'fri';
+  const map: Record<number, DayKey> = {
+    0: 'sun',
+    1: 'mon',
+    2: 'tue',
+    3: 'wed',
+    4: 'thu',
+    5: 'fri',
+    6: 'sat',
+  };
+  return map[d] || 'mon';
 }
 
 function normalizeLivePayload(raw: Record<string, unknown>): PortalPayload {
