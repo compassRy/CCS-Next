@@ -264,6 +264,12 @@ a {
   background: var(--bg-muted);
 }
 
+.icon-btn.active {
+  background: var(--inverted-bg);
+  color: var(--inverted-ink);
+  border-color: transparent;
+}
+
 .mode-pill {
   font-family: var(--font-mono);
   font-size: 10px;
@@ -346,14 +352,8 @@ a {
   right: 0;
   bottom: 0;
   z-index: 30;
-  padding: 0 10px calc(14px + var(--safe-bottom));
+  padding: 0 18px calc(14px + var(--safe-bottom));
   pointer-events: none;
-}
-
-@media (min-width: 420px) {
-  .bottom-nav-wrap {
-    padding: 0 18px calc(14px + var(--safe-bottom));
-  }
 }
 
 .bottom-nav {
@@ -364,7 +364,7 @@ a {
   border-radius: 26px;
   padding: 5px;
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 2px;
   box-shadow: var(--shadow-nav);
 }
@@ -376,7 +376,7 @@ a {
   align-items: center;
   justify-content: center;
   gap: 3px;
-  padding: 8px 1px;
+  padding: 8px 2px;
   border-radius: 20px;
   color: var(--ink-muted);
   transition: color 0.22s ease;
@@ -396,7 +396,7 @@ a {
 }
 
 .nav-label {
-  font-size: 9px;
+  font-size: 9.5px;
   font-weight: 600;
   letter-spacing: 0.01em;
   white-space: nowrap;
@@ -405,7 +405,7 @@ a {
 .nav-badge {
   position: absolute;
   top: 7px;
-  right: calc(50% - 14px);
+  right: calc(50% - 16px);
   width: 6px;
   height: 6px;
   border-radius: 50%;
@@ -415,7 +415,7 @@ a {
 .nav-badge-count {
   position: absolute;
   top: 4px;
-  right: calc(50% - 17px);
+  right: calc(50% - 20px);
   min-width: 16px;
   height: 16px;
   padding: 0 4px;
@@ -925,12 +925,8 @@ a {
   }
 
   .bottom-nav {
-    max-width: 580px;
+    max-width: 520px;
     margin: 0 auto;
-  }
-
-  .nav-label {
-    font-size: 10px;
   }
 
   .home-grid {
@@ -1098,6 +1094,10 @@ a {
   }
 
   .bottom-nav-wrap {
+    display: none;
+  }
+
+  .mobile-settings-btn {
     display: none;
   }
 

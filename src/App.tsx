@@ -786,7 +786,6 @@ export function App() {
     { id: 'messages', label: 'メッセージ', icon: Mail, badgeCount: messageUnreadCount },
     { id: 'notices', label: 'お知らせ', icon: Bell, hasBadge: unreadNoticeCount > 0 },
     { id: 'portal', label: 'メニュー', icon: LayoutGrid },
-    { id: 'settings', label: '設定', icon: Settings },
   ];
 
   return (
@@ -879,6 +878,25 @@ export function App() {
                 </div>
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveCourse(null);
+                      setActiveTab('settings');
+                    }}
+                    className={`sidebar-nav-item ${activeTab === 'settings' && !activeCourse ? 'active' : ''}`}
+                  >
+                    {activeTab === 'settings' && !activeCourse && (
+                      <motion.span
+                        layoutId="desktop-nav-pill"
+                        className="sidebar-nav-pill"
+                        transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                      />
+                    )}
+                    <Settings size={18} strokeWidth={activeTab === 'settings' && !activeCourse ? 2.2 : 1.8} />
+                    <span>設定</span>
+                  </button>
+
                   <div className="card" style={{ padding: '12px 14px', background: 'var(--surface)' }}>
                     <div style={{ fontSize: 13, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {portal.profile.name}
@@ -916,7 +934,9 @@ export function App() {
                     <span style={{ fontSize: 14, fontWeight: 700 }}>
                       {activeCourse
                         ? activeCourse.title
-                        : navTabs.find((t) => t.id === activeTab)?.label || 'Vibe CCS'}
+                        : activeTab === 'settings'
+                          ? '設定'
+                          : navTabs.find((t) => t.id === activeTab)?.label || 'Vibe CCS'}
                     </span>
                     {portal.profile.year && (
                       <span className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
@@ -931,6 +951,19 @@ export function App() {
                         DEMO
                       </span>
                     )}
+
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.9 }}
+                      onClick={() => {
+                        setActiveCourse(null);
+                        setActiveTab((prev) => (prev === 'settings' ? 'home' : 'settings'));
+                      }}
+                      className={`icon-btn mobile-settings-btn ${activeTab === 'settings' && !activeCourse ? 'active' : ''}`}
+                      aria-label="設定"
+                    >
+                      <Settings size={15} />
+                    </motion.button>
 
                     <motion.button
                       type="button"
