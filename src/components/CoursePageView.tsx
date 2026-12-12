@@ -17,6 +17,7 @@ import {
   Radio,
   RefreshCw,
   User,
+  X,
 } from 'lucide-react';
 import { DAY_META } from '../data/scheduleMeta';
 import type {
@@ -64,11 +65,27 @@ export function CoursePageView({
 }: CoursePageViewProps) {
   const [subTab, setSubTab] = useState<CourseSubTab>('overview');
   const [taskFilter, setTaskFilter] = useState<TaskFilter>('all');
+  const [brokenPhotoUrls, setBrokenPhotoUrls] = useState<Record<string, boolean>>({});
+  const [photoModal, setPhotoModal] = useState<{ name: string; affiliation: string; src: string } | null>(null);
+
+  const staffList = useMemo(() => {
+    if (detail?.staffList && detail.staffList.length > 0) return detail.staffList;
+    if (detail?.staff) return [detail.staff];
+    return [];
+  }, [detail]);
+
+  const getStaffPhotoSrc = (photoUrl?: string | null) => {
+    if (!isLive || !photoUrl || brokenPhotoUrls[photoUrl]) return null;
+    return `/api/portal/image?url=${encodeURIComponent(photoUrl)}`;
+  };
 
   const dayMeta = DAY_META.find((d) => d.key === course.day);
   const displayCode = detail?.courseCode || course.code;
   const displayRoom = detail?.room || course.room;
-  const displayInstructor = detail?.staff?.name || course.instructor;
+  const displayInstructor =
+    staffList.length > 0
+      ? staffList.map((s) => s.name).filter(Boolean).join(' / ')
+      : course.instructor;
   const sourceUrl = detail?.sourceUrl || course.url || null;
 
   const tasks = detail?.tasks || [];
@@ -413,10 +430,51 @@ export function CoursePageView({
               <MapPin size={13} />
               {course.campus ? `${course.campus} ` : ''}{displayRoom}
             </span>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-              <User size={13} />
-              {displayInstructor}
-            </span>
+            {(() => {
+              const firstStaff = staffList[0];
+              const thumbSrc = getStaffPhotoSrc(firstStaff?.photoUrl);
+              return (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (thumbSrc && firstStaff) {
+                      setPhotoModal({ name: firstStaff.name, affiliation: firstStaff.affiliation, src: thumbSrc });
+                    } else if (staffList.length > 0) {
+                      setSubTab('info');
+                    }
+                  }}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    color: 'inherit',
+                    cursor: thumbSrc || staffList.length > 0 ? 'pointer' : 'default',
+                  }}
+                >
+                  {thumbSrc && firstStaff?.photoUrl ? (
+                    <img
+                      src={thumbSrc}
+                      alt={firstStaff.name}
+                      onError={() =>
+                        setBrokenPhotoUrls((prev) => ({ ...prev, [firstStaff.photoUrl!]: true }))
+                      }
+                      style={{
+                        width: 24,
+                        height: 24,
+                        borderRadius: '50%',
+                        objectFit: 'cover',
+                        objectPosition: 'center top',
+                        border: '1px solid var(--inverted-border)',
+                        flexShrink: 0,
+                      }}
+                    />
+                  ) : (
+                    <User size={13} />
+                  )}
+                  <span>{displayInstructor}</span>
+                </button>
+              );
+            })()}
             {course.totalSessions > 0 && (
               <span className="mono" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                 <CheckCircle2 size={13} />
@@ -753,6 +811,82 @@ export function CoursePageView({
                     </div>
                   </section>
                 )}
+
+                {staffList.length > 0 && (
+                  <section>
+                    <div className="section-header">
+                      <span className="section-title">担当教員</span>
+                      <button type="button" className="section-link" onClick={() => setSubTab('info')}>
+                        プロフィール
+                      </button>
+                    </div>
+                    <div className="card" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
+                      {staffList.map((st, idx) => {
+                        const photoSrc = getStaffPhotoSrc(st.photoUrl);
+                        return (
+                          <div key={`${st.name}-${idx}`} style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                            {photoSrc && st.photoUrl ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setPhotoModal({ name: st.name, affiliation: st.affiliation, src: photoSrc })
+                                }
+                                style={{ padding: 0, flexShrink: 0, borderRadius: 12, overflow: 'hidden' }}
+                                title="写真を拡大"
+                              >
+                                <img
+                                  src={photoSrc}
+                                  alt={st.name}
+                                  onError={() =>
+                                    setBrokenPhotoUrls((prev) => ({ ...prev, [st.photoUrl!]: true }))
+                                  }
+                                  style={{
+                                    width: 56,
+                                    height: 70,
+                                    objectFit: 'cover',
+                                    objectPosition: 'center top',
+                                    display: 'block',
+                                    borderRadius: 12,
+                                    border: '1px solid var(--border)',
+                                  }}
+                                />
+                              </button>
+                            ) : (
+                              <div
+                                style={{
+                                  width: 56,
+                                  height: 70,
+                                  borderRadius: 12,
+                                  background: 'var(--bg-muted)',
+                                  border: '1px solid var(--border)',
+                                  display: 'grid',
+                                  placeItems: 'center',
+                                  color: 'var(--ink-muted)',
+                                  flexShrink: 0,
+                                }}
+                              >
+                                <User size={22} />
+                              </div>
+                            )}
+                            <div style={{ minWidth: 0, flex: 1 }}>
+                              <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--ink)' }}>{st.name}</div>
+                              {st.affiliation && (
+                                <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 2 }}>
+                                  {st.affiliation}
+                                </div>
+                              )}
+                              {photoSrc && (
+                                <div style={{ fontSize: 11, color: 'var(--ink-secondary)', marginTop: 4 }}>
+                                  写真タップで拡大
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </section>
+                )}
               </div>
             </motion.div>
           )}
@@ -982,46 +1116,100 @@ export function CoursePageView({
                   </section>
                 )}
 
-                {detail?.staff && (
+                {staffList.length > 0 && (
                   <section>
                     <div className="section-header">
                       <span className="section-title">担当教員</span>
                     </div>
-                    <div className="card" style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-                        <div>
-                          <div style={{ fontSize: 15, fontWeight: 700 }}>{detail.staff.name}</div>
-                          {detail.staff.affiliation && (
-                            <div style={{ fontSize: 11.5, color: 'var(--ink-muted)', marginTop: 2 }}>
-                              {detail.staff.affiliation}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                      {staffList.map((st, idx) => {
+                        const photoSrc = getStaffPhotoSrc(st.photoUrl);
+                        return (
+                          <div key={`${st.name}-${idx}`} className="card" style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
+                            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14 }}>
+                              {photoSrc && st.photoUrl ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setPhotoModal({ name: st.name, affiliation: st.affiliation, src: photoSrc })
+                                  }
+                                  style={{ padding: 0, flexShrink: 0, borderRadius: 14, overflow: 'hidden' }}
+                                  title="写真を拡大"
+                                >
+                                  <img
+                                    src={photoSrc}
+                                    alt={st.name}
+                                    onError={() =>
+                                      setBrokenPhotoUrls((prev) => ({ ...prev, [st.photoUrl!]: true }))
+                                    }
+                                    style={{
+                                      width: 80,
+                                      height: 100,
+                                      objectFit: 'cover',
+                                      objectPosition: 'center top',
+                                      display: 'block',
+                                      borderRadius: 14,
+                                      border: '1px solid var(--border)',
+                                    }}
+                                  />
+                                </button>
+                              ) : (
+                                <div
+                                  style={{
+                                    width: 80,
+                                    height: 100,
+                                    borderRadius: 14,
+                                    background: 'var(--bg-muted)',
+                                    border: '1px solid var(--border)',
+                                    display: 'grid',
+                                    placeItems: 'center',
+                                    color: 'var(--ink-muted)',
+                                    flexShrink: 0,
+                                  }}
+                                >
+                                  <User size={28} />
+                                </div>
+                              )}
+                              <div style={{ flex: 1, minWidth: 0 }}>
+                                <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 }}>
+                                  <div>
+                                    <div style={{ fontSize: 16, fontWeight: 700 }}>{st.name}</div>
+                                    {st.affiliation && (
+                                      <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 3 }}>
+                                        {st.affiliation}
+                                      </div>
+                                    )}
+                                  </div>
+                                  {st.profileUrl && isLive && (
+                                    <button
+                                      type="button"
+                                      onClick={() => onOpenLiveLink(st.profileUrl, null)}
+                                      className="tag"
+                                      style={{ fontSize: 11, padding: '5px 10px', flexShrink: 0 }}
+                                    >
+                                      <span>詳細</span>
+                                      <ExternalLink size={11} />
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
                             </div>
-                          )}
-                        </div>
-                        {detail.staff.profileUrl && isLive && (
-                          <button
-                            type="button"
-                            onClick={() => onOpenLiveLink(detail.staff?.profileUrl, null)}
-                            className="tag"
-                            style={{ fontSize: 11, padding: '5px 10px' }}
-                          >
-                            <span>詳細</span>
-                            <ExternalLink size={11} />
-                          </button>
-                        )}
-                      </div>
-                      {detail.staff.bio && (
-                        <p
-                          style={{
-                            margin: 0,
-                            fontSize: 12.5,
-                            lineHeight: 1.75,
-                            color: 'var(--ink-secondary)',
-                            whiteSpace: 'pre-wrap',
-                          }}
-                        >
-                          {detail.staff.bio}
-                        </p>
-                      )}
+                            {st.bio && (
+                              <p
+                                style={{
+                                  margin: 0,
+                                  fontSize: 12.5,
+                                  lineHeight: 1.75,
+                                  color: 'var(--ink-secondary)',
+                                  whiteSpace: 'pre-wrap',
+                                }}
+                              >
+                                {st.bio}
+                              </p>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   </section>
                 )}
@@ -1030,6 +1218,74 @@ export function CoursePageView({
           )}
         </AnimatePresence>
       )}
+
+      <AnimatePresence>
+        {photoModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setPhotoModal(null)}
+            style={{
+              position: 'fixed',
+              inset: 0,
+              zIndex: 80,
+              background: 'rgba(9, 9, 11, 0.72)',
+              backdropFilter: 'blur(8px)',
+              display: 'grid',
+              placeItems: 'center',
+              padding: 20,
+            }}
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.94, y: 8 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 6 }}
+              transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+              onClick={(e) => e.stopPropagation()}
+              className="card"
+              style={{
+                width: '100%',
+                maxWidth: 360,
+                padding: 16,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 12,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                <div>
+                  <div style={{ fontSize: 16, fontWeight: 700 }}>{photoModal.name}</div>
+                  {photoModal.affiliation && (
+                    <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 2 }}>
+                      {photoModal.affiliation}
+                    </div>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPhotoModal(null)}
+                  className="icon-btn"
+                  aria-label="閉じる"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+              <img
+                src={photoModal.src}
+                alt={photoModal.name}
+                style={{
+                  width: '100%',
+                  maxHeight: '72vh',
+                  objectFit: 'contain',
+                  borderRadius: 14,
+                  background: 'var(--bg-muted)',
+                }}
+              />
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </motion.div>
   );
 }

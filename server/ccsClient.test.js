@@ -819,9 +819,14 @@ test('parseCourseDetailPage extracts JP03001 header, attendance, tasks, material
 
       <div id="ctl00_ContentMain_ctlPanelStaffGuideContents">
         <section class="teacher">
-          <h3><a href="JP30002.aspx?kyoin=001">山田 太郎</a></h3>
+          <h3><a href="JP30002.aspx?kyoin=001">山田 太郎</a><img class="teacherphoto" src="http://ccs2.ngu.ac.jp/CCS2/Common/Images/Service/system/nopic.gif" /></h3>
           <p>現代社会学部<br/>教授</p>
           <section><h4>【自己紹介】</h4><div><span>データ分析を担当します。<br/>よろしくお願いします。</span></div></section>
+        </section>
+        <section class="teacher">
+          <h3><a href="JP30002.aspx?kyoin=002">佐藤 花子</a><img class="teacherphoto" src="https://ccs2.ngu.ac.jp/CCS2/WebSite/Storage/?key=photo123" /></h3>
+          <p>現代社会学部<br/>准教授</p>
+          <section><h4>【自己紹介】</h4><div><span>フィールド調査を担当します。</span></div></section>
         </section>
       </div>
     </body></html>
@@ -870,6 +875,15 @@ test('parseCourseDetailPage extracts JP03001 header, attendance, tasks, material
   assert.equal(parsed.staff.name, '山田 太郎');
   assert.equal(parsed.staff.affiliation, '現代社会学部 · 教授');
   assert.equal(parsed.staff.bio, 'データ分析を担当します。\nよろしくお願いします。');
+  assert.equal(parsed.staff.photoUrl, null);
+
+  assert.equal(parsed.staffList.length, 2);
+  assert.equal(parsed.staffList[0].photoUrl, null);
+  assert.equal(parsed.staffList[1].name, '佐藤 花子');
+  assert.equal(
+    parsed.staffList[1].photoUrl,
+    'https://ccs2.ngu.ac.jp/CCS2/WebSite/Storage/?key=photo123'
+  );
 
   assert.equal(parsed.classChanges.length, 1);
   assert.deepEqual(parsed.classChanges[0], {

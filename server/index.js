@@ -380,6 +380,38 @@ app.get('/api/portal/download', async (req, res) => {
   }
 });
 
+// Authenticated image proxy for CCS teacher portraits and inline media on ccs2.ngu.ac.jp
+app.get('/api/portal/image', async (req, res) => {
+  const found = getSession(req);
+  if (!found || !found.client.authenticated) {
+    return res.status(401).json({ error: '未ログイン状態です。' });
+  }
+  const url = typeof req.query.url === 'string' ? req.query.url.trim() : '';
+  if (!url) {
+    return res.status(400).json({ error: 'URLパラメータが必要です。' });
+  }
+
+  try {
+    const file = await found.client.downloadFile(url);
+    const ct = file.contentType || '';
+    if (!/^image\/(jpeg|jpg|png|gif|webp|avif)(?:;|$)/i.test(ct)) {
+      return res.status(415).json({ error: '画像ファイルを取得できませんでした。' });
+    }
+    res.setHeader('Content-Type', ct);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    return res.send(file.buffer);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : '画像の取得に失敗しました。';
+    if (!found.client.authenticated) {
+      sessions.delete(found.sid);
+      clearSessionCookie(req, res);
+      return res.status(401).json({ error: message });
+    }
+    return res.status(502).json({ error: message });
+  }
+});
+
 // Receive user improvement feedback / bug reports
 app.post('/api/feedback', async (req, res) => {
   const now = Date.now();

@@ -1,16 +1,17 @@
-import { motion } from 'framer-motion';
+import { useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowUpRight,
   Calendar,
+  Check,
   ChevronRight,
   Clock,
   ExternalLink,
-  MapPin,
-  User,
-  Check,
-  Radio,
   FileText,
   Mail,
+  MapPin,
+  Radio,
+  User,
 } from 'lucide-react';
 import { isDirectCcsSubmissionUrl } from '../utils/ccsLinks';
 import { isRecentNotificationDate } from '../utils/dates';
@@ -47,12 +48,12 @@ const stagger = {
   hidden: { opacity: 0 },
   visible: {
     opacity: 1,
-    transition: { staggerChildren: 0.055 },
+    transition: { staggerChildren: 0.05 },
   },
 };
 
 const fadeUp = {
-  hidden: { opacity: 0, y: 14 },
+  hidden: { opacity: 0, y: 12 },
   visible: {
     opacity: 1,
     y: 0,
@@ -64,6 +65,11 @@ function alertLabel(type: ClassAlert['type']) {
   if (type === 'cancel') return '休講';
   if (type === 'makeup') return '補講';
   return '教室変更';
+}
+
+function fmtShortDate(iso: string) {
+  const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return m ? `${Number(m[2])}/${Number(m[3])}` : iso;
 }
 
 export function HomeView({
@@ -84,6 +90,7 @@ export function HomeView({
   const now = new Date();
   const weekdaysJa = ['日', '月', '火', '水', '木', '金', '土'];
   const dateTag = `${now.getMonth() + 1}月${now.getDate()}日（${weekdaysJa[now.getDay()]}）`;
+  const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 
   const todayCourses = portal.courses
     .filter((c) => c.day === todayKey)
@@ -109,8 +116,50 @@ export function HomeView({
     portal.courses[0] ||
     null;
 
+  const surveys = portal.surveys || [];
   const pendingAssignments = portal.assignments.filter((a) => !a.completed);
-  const pendingSurveys = (portal.surveys || []).filter((s) => !s.completed);
+  const pendingSurveys = surveys.filter((s) => !s.completed);
+
+  const [todoTab, setTodoTab] = useState<'assignments' | 'surveys'>(() =>
+    portal.assignments.length > 0 || surveys.length === 0 ? 'assignments' : 'surveys'
+  );
+  const [showAllTodo, setShowAllTodo] = useState(false);
+
+  const { previewChapels, previewHolidays } = useMemo(() => {
+    if (!calendar?.days.length) {
+      return { previewChapels: [], previewHolidays: [] };
+    }
+    const activeDays = calendar.days.filter((d) => !d.isOtherMonth);
+    const upcomingDays = activeDays.filter((d) => d.date >= todayIso);
+    const baseDays = upcomingDays.length > 0 ? upcomingDays : activeDays;
+    return {
+      previewChapels: baseDays
+        .flatMap((d) =>
+          d.events
+            .filter((ev) => ev.kind === 'chapel' || ev.kind === 'event')
+            .map((ev) => ({ day: d, event: ev }))
+        )
+        .slice(0, 3),
+      previewHolidays: baseDays
+        .filter((d) => Boolean(d.dayLabel) || (!d.isWeekend && (d.isHoliday || d.isBreak || d.isExam)))
+        .slice(0, 3),
+    };
+  }, [calendar, todayIso]);
+
+  const hasCalendarItems = previewChapels.length > 0 || previewHolidays.length > 0;
+  const availableFeedTabs = useMemo(() => {
+    const list: ('messages' | 'notices' | 'calendar')[] = [];
+    if (latestMessages.length > 0) list.push('messages');
+    if (portal.notices.length > 0) list.push('notices');
+    if (hasCalendarItems) list.push('calendar');
+    return list;
+  }, [latestMessages.length, portal.notices.length, hasCalendarItems]);
+
+  const [feedTab, setFeedTab] = useState<'messages' | 'notices' | 'calendar'>('messages');
+  const activeFeedTab = availableFeedTabs.includes(feedTab) ? feedTab : availableFeedTabs[0] || 'messages';
+
+  const visibleAssignments = showAllTodo ? portal.assignments : portal.assignments.slice(0, 4);
+  const visibleSurveys = showAllTodo ? surveys : surveys.slice(0, 4);
 
   return (
     <motion.div
@@ -119,794 +168,801 @@ export function HomeView({
       animate="visible"
       className="home-grid"
     >
-      {/* Masthead Greeting */}
-      <motion.section variants={fadeUp} className="home-full" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+      {/* Calm, Larger Masthead Greeting */}
+      <motion.section variants={fadeUp} className="home-full" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         <div
-          className="mono"
           style={{
-            fontSize: 11,
-            letterSpacing: '0.12em',
+            fontSize: 13,
+            fontWeight: 500,
             color: 'var(--ink-muted)',
             display: 'flex',
             alignItems: 'center',
-            justifyContent: 'space-between',
+            gap: 10,
           }}
         >
           <span>{dateTag}</span>
-          {portal.profile.campus && <span>{portal.profile.campus}</span>}
+          {portal.profile.year && <span>· {portal.profile.year}</span>}
         </div>
         <h2
           style={{
             margin: 0,
-            fontSize: 24,
+            fontSize: 'clamp(26px, 4vw, 32px)',
             fontWeight: 700,
             letterSpacing: '-0.025em',
-            lineHeight: 1.25,
+            lineHeight: 1.2,
           }}
         >
           {portal.profile.name}
-          {portal.profile.year && (
-            <span style={{ fontSize: 14, fontWeight: 500, color: 'var(--ink-muted)', marginLeft: 8 }}>
-              {portal.profile.year}
-            </span>
-          )}
         </h2>
       </motion.section>
 
-      {/* Left Column: Hero Next Class, Alerts, Today's Timeline */}
+      {/* Left Column: Next Class Hero, Class Alerts, Today's Timetable */}
       <div className="home-col">
-        {/* Hero Card: NEXT CLASS (or Live CCS2 Status Hero) */}
-      {nextCourse ? (
-        <motion.section
-          variants={fadeUp}
-          whileTap={{ scale: 0.98 }}
-          onClick={() => onSelectCourse(nextCourse)}
-          className="hero-card dot-surface-inverted"
-          style={{ cursor: 'pointer' }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18 }}>
-            <span className="tag tag-inv mono" style={{ fontSize: 10, letterSpacing: '0.06em' }}>
-              次の授業 · {nextCourse.period}限
-            </span>
-            <span
-              className="mono"
-              style={{ fontSize: 12, color: 'var(--inverted-muted)', display: 'inline-flex', alignItems: 'center', gap: 4 }}
-            >
-              {nextCourse.startTime}–{nextCourse.endTime}
-              <ArrowUpRight size={14} />
-            </span>
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <div className="mono" style={{ fontSize: 11, color: 'var(--inverted-muted)' }}>
-              {nextCourse.code}
+        {nextCourse ? (
+          <motion.section
+            variants={fadeUp}
+            whileTap={{ scale: 0.985 }}
+            onClick={() => onSelectCourse(nextCourse)}
+            className="hero-card dot-surface-inverted"
+            style={{ cursor: 'pointer' }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18 }}>
+              <span className="tag tag-inv" style={{ fontSize: 12, padding: '4px 11px', fontWeight: 700 }}>
+                次の授業 · {nextCourse.period}限
+              </span>
+              <span
+                className="mono"
+                style={{ fontSize: 13, color: 'var(--inverted-muted)', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+              >
+                {nextCourse.startTime}–{nextCourse.endTime}
+                <ArrowUpRight size={15} />
+              </span>
             </div>
+
             <h3
               style={{
                 margin: 0,
-                fontSize: 22,
+                fontSize: 'clamp(22px, 3.2vw, 27px)',
                 fontWeight: 700,
-                letterSpacing: '-0.02em',
-                lineHeight: 1.25,
+                letterSpacing: '-0.025em',
+                lineHeight: 1.28,
               }}
             >
               {nextCourse.title}
             </h3>
-          </div>
 
-          {nextCourse.status === 'room_changed' && nextCourse.statusNote && (
+            {nextCourse.status === 'room_changed' && nextCourse.statusNote && (
+              <div
+                style={{
+                  marginTop: 14,
+                  padding: '9px 12px',
+                  borderRadius: 12,
+                  border: '1px solid var(--inverted-border)',
+                  fontSize: 13,
+                  fontWeight: 500,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 7,
+                }}
+              >
+                <Radio size={14} />
+                <span>{nextCourse.statusNote}</span>
+              </div>
+            )}
+
             <div
               style={{
-                marginTop: 14,
-                padding: '8px 11px',
-                borderRadius: 11,
-                border: '1px solid var(--inverted-border)',
-                fontSize: 12,
-                fontWeight: 500,
+                marginTop: 22,
+                paddingTop: 16,
+                borderTop: '1px solid var(--inverted-border)',
                 display: 'flex',
+                flexWrap: 'wrap',
                 alignItems: 'center',
-                gap: 7,
+                justifyContent: 'space-between',
+                gap: 10,
+                fontSize: 13.5,
+                color: 'var(--inverted-muted)',
               }}
             >
-              <Radio size={13} />
-              <span>{nextCourse.statusNote}</span>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--inverted-ink)', fontWeight: 600 }}>
+                <MapPin size={14} />
+                {nextCourse.campus ? `${nextCourse.campus} · ` : ''}{nextCourse.room}
+              </span>
+              {nextCourse.instructor && (
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <User size={14} />
+                  {nextCourse.instructor}
+                </span>
+              )}
             </div>
-          )}
-
-          <div
-            style={{
-              marginTop: 18,
-              paddingTop: 14,
-              borderTop: '1px solid var(--inverted-border)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              fontSize: 12,
-              color: 'var(--inverted-muted)',
-            }}
+          </motion.section>
+        ) : (
+          <motion.section
+            variants={fadeUp}
+            whileTap={{ scale: 0.985 }}
+            onClick={() => onJumpTab('portal')}
+            className="hero-card dot-surface-inverted"
+            style={{ cursor: 'pointer' }}
           >
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--inverted-ink)', fontWeight: 500 }}>
-              <MapPin size={13} />
-              {nextCourse.campus} · {nextCourse.room}
-            </span>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-              <User size={13} />
-              {nextCourse.instructor}
-            </span>
-          </div>
-        </motion.section>
-      ) : (
-        <motion.section
-          variants={fadeUp}
-          whileTap={{ scale: 0.985 }}
-          onClick={() => onJumpTab('portal')}
-          className="hero-card dot-surface-inverted"
-          style={{ cursor: 'pointer' }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
-            <span className="tag tag-inv mono" style={{ fontSize: 10, letterSpacing: '0.08em' }}>
-              CCS 接続済み
-            </span>
-            <ArrowUpRight size={16} />
-          </div>
-          <h3 style={{ margin: 0, fontSize: 20, fontWeight: 700, letterSpacing: '-0.02em' }}>
-            {portal.pageTitle || 'CCS ポータルに接続済み'}
-          </h3>
-          <p style={{ margin: '8px 0 0', fontSize: 12, color: 'var(--inverted-muted)', lineHeight: 1.6 }}>
-            取得したメニュー {portal.menuLinks.length} 件・お知らせ {portal.notices.length} 件を閲覧できます。
-          </p>
-        </motion.section>
-      )}
-
-      {/* Class Alerts (休講・教室変更・補講) */}
-      {portal.alerts.length > 0 && (
-        <motion.section variants={fadeUp}>
-          <div className="section-header">
-            <span className="section-title">授業変更</span>
-            <span className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
-              {portal.alerts.length}件
-            </span>
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {portal.alerts.map((alert) => {
-              const idMatch = alert.url?.match(/[?&]jugyou_id=([^&#]+)/i);
-              const jugyouId = idMatch ? decodeURIComponent(idMatch[1]) : '';
-              const matchedCourse =
-                (jugyouId && portal.courses.find((c) => c.url?.includes(`jugyou_id=${jugyouId}`))) ||
-                (alert.url ? portal.courses.find((c) => c.url === alert.url) : undefined) ||
-                null;
-              const isNavigable = Boolean(matchedCourse || alert.url || alert.postback);
-
-              return (
-                <motion.div
-                  key={alert.id}
-                  whileTap={{ scale: 0.985 }}
-                  onClick={() => {
-                    if (matchedCourse) {
-                      onSelectCourse(matchedCourse);
-                    } else if (alert.url || alert.postback) {
-                      onOpenLiveLink(alert.url, alert.postback);
-                    } else {
-                      onJumpTab('notices');
-                    }
-                  }}
-                  className="card card-interactive"
-                  style={{ padding: '13px 15px', display: 'flex', alignItems: 'center', gap: 12 }}
-                >
-                  <span
-                    className={`tag ${alert.type === 'cancel' || alert.type === 'makeup' ? 'tag-solid' : ''}`}
-                    style={{ fontSize: 10, flexShrink: 0 }}
-                  >
-                    {alertLabel(alert.type)}
-                  </span>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: 8,
-                      }}
-                    >
-                      <span
-                        style={{
-                          fontSize: 13,
-                          fontWeight: 600,
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap',
-                        }}
-                      >
-                        {matchedCourse?.title || alert.course}
-                      </span>
-                      <span className="mono" style={{ fontSize: 10, color: 'var(--ink-muted)', flexShrink: 0 }}>
-                        {alert.date}
-                      </span>
-                    </div>
-                    <p
-                      style={{
-                        margin: '3px 0 0',
-                        fontSize: 12,
-                        color: 'var(--ink-secondary)',
-                        lineHeight: 1.45,
-                      }}
-                    >
-                      {matchedCourse
-                        ? `${alert.date ? `${alert.date} ` : ''}${alertLabel(alert.type)}${matchedCourse.room ? ` · ${matchedCourse.room}` : ''}`
-                        : alert.detail}
-                    </p>
-                  </div>
-                  {isNavigable && <ChevronRight size={15} color="var(--ink-muted)" style={{ flexShrink: 0 }} />}
-                </motion.div>
-              );
-            })}
-          </div>
-        </motion.section>
-      )}
-
-      {/* Today's / Next Day's Timeline */}
-      {displayCourses.length > 0 && (
-        <motion.section variants={fadeUp}>
-          <div className="section-header">
-            <span className="section-title">
-              {todayCourses.length > 0 ? '今日の時間割' : '次の授業日の時間割'}
-            </span>
-            <button type="button" className="section-link" onClick={() => onJumpTab('timetable')}>
-              すべて見る <ChevronRight size={14} />
-            </button>
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {displayCourses.map((course) => {
-              const isCancelled = course.status === 'cancelled';
-              return (
-                <motion.button
-                  key={course.id}
-                  type="button"
-                  whileTap={{ scale: 0.985 }}
-                  onClick={() => onSelectCourse(course)}
-                  className="card card-interactive"
-                  style={{
-                    padding: '14px 16px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 14,
-                    textAlign: 'left',
-                    width: '100%',
-                    opacity: isCancelled ? 0.58 : 1,
-                    borderStyle: isCancelled ? 'dashed' : 'solid',
-                  }}
-                >
-                  <div
-                    style={{
-                      width: 46,
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      borderRight: '1px solid var(--border)',
-                      paddingRight: 12,
-                      flexShrink: 0,
-                    }}
-                  >
-                    <span className="mono" style={{ fontSize: 16, fontWeight: 700, lineHeight: 1 }}>
-                      {course.period}
-                    </span>
-                    <span className="mono" style={{ fontSize: 10, color: 'var(--ink-muted)', marginTop: 4 }}>
-                      {course.startTime}
-                    </span>
-                  </div>
-
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <span
-                        style={{
-                          fontSize: 14,
-                          fontWeight: 600,
-                          textDecoration: isCancelled ? 'line-through' : 'none',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap',
-                        }}
-                      >
-                        {course.title}
-                      </span>
-                      {course.status === 'room_changed' && (
-                        <span className="tag tag-solid" style={{ fontSize: 9, padding: '2px 6px' }}>
-                          教室変更
-                        </span>
-                      )}
-                      {isCancelled && (
-                        <span className="tag tag-dashed" style={{ fontSize: 9, padding: '2px 6px' }}>
-                          休講
-                        </span>
-                      )}
-                    </div>
-                    <div
-                      style={{
-                        marginTop: 4,
-                        fontSize: 12,
-                        color: 'var(--ink-secondary)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 10,
-                      }}
-                    >
-                      <span>{course.room}</span>
-                      <span style={{ color: 'var(--ink-faint)' }}>·</span>
-                      <span>{course.instructor}</span>
-                    </div>
-                  </div>
-
-                  <ChevronRight size={16} color="var(--ink-muted)" />
-                </motion.button>
-              );
-            })}
-          </div>
-        </motion.section>
-      )}
-
-      {calendar && (() => {
-        const now = new Date();
-        const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-        const activeDays = calendar.days.filter((d) => !d.isOtherMonth);
-        const upcomingDays = activeDays.filter((d) => d.date >= todayIso);
-        const chapelSource = (upcomingDays.length > 0 ? upcomingDays : activeDays).flatMap((d) =>
-          d.events
-            .filter((ev) => ev.kind === 'chapel' || ev.kind === 'event')
-            .map((ev) => ({ day: d, event: ev }))
-        );
-        const holidaySource = (upcomingDays.length > 0 ? upcomingDays : activeDays).filter(
-          (d) => Boolean(d.dayLabel) || (!d.isWeekend && (d.isHoliday || d.isBreak || d.isExam))
-        );
-        const previewChapels = chapelSource.slice(0, 3);
-        const previewHolidays = holidaySource.slice(0, 3);
-        if (previewChapels.length === 0 && previewHolidays.length === 0) return null;
-
-        const fmtShort = (iso: string) => {
-          const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-          return m ? `${Number(m[2])}/${Number(m[3])}` : iso;
-        };
-
-        return (
-          <motion.section variants={fadeUp}>
-            <div className="section-header">
-              <span className="section-title">チャペル・休日予定</span>
-              <button type="button" className="section-link" onClick={onOpenCalendar}>
-                カレンダーへ <ChevronRight size={14} />
-              </button>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
+              <span className="tag tag-inv" style={{ fontSize: 12, padding: '4px 11px' }}>
+                CCS 接続済み
+              </span>
+              <ArrowUpRight size={17} />
             </div>
-            <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {previewChapels.map(({ day, event }) => (
-                <button
-                  key={event.id}
-                  type="button"
-                  onClick={onOpenCalendar}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'flex-start',
-                    justifyContent: 'space-between',
-                    gap: 10,
-                    textAlign: 'left',
-                    padding: '4px 0',
-                  }}
-                >
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0, flex: 1 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                      <span className="tag tag-solid">{fmtShort(day.date)}</span>
-                      {event.campus ? <span className="tag">{event.campus}</span> : null}
-                    </div>
-                    <div style={{ fontSize: 13, fontWeight: 600, lineHeight: 1.4 }}>
-                      {event.title}
-                    </div>
-                  </div>
-                  <Calendar size={14} color="var(--ink-muted)" style={{ flexShrink: 0, marginTop: 4 }} />
-                </button>
-              ))}
+            <h3 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: '-0.02em' }}>
+              {portal.pageTitle || 'CCS ポータルに接続済み'}
+            </h3>
+            <p style={{ margin: '10px 0 0', fontSize: 13.5, color: 'var(--inverted-muted)', lineHeight: 1.6 }}>
+              メニュー {portal.menuLinks.length} 件・お知らせ {portal.notices.length} 件を閲覧できます。
+            </p>
+          </motion.section>
+        )}
 
-              {previewChapels.length > 0 && previewHolidays.length > 0 ? (
-                <div className="hairline" />
-              ) : null}
+        {/* Class Alerts (休講・教室変更・補講) */}
+        {portal.alerts.length > 0 && (
+          <motion.section variants={fadeUp}>
+            <div className="home-section-head">
+              <span className="home-section-title">授業変更</span>
+              <span className="mono" style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
+                {portal.alerts.length}件
+              </span>
+            </div>
 
-              {previewHolidays.map((day) => {
-                const badge = day.isExam ? '試験' : day.isBreak ? '休暇' : day.isHoliday ? '休日' : '行事';
+            <div className="home-group-card">
+              {portal.alerts.map((alert, idx) => {
+                const idMatch = alert.url?.match(/[?&]jugyou_id=([^&#]+)/i);
+                const jugyouId = idMatch ? decodeURIComponent(idMatch[1]) : '';
+                const matchedCourse =
+                  (jugyouId && portal.courses.find((c) => c.url?.includes(`jugyou_id=${jugyouId}`))) ||
+                  (alert.url ? portal.courses.find((c) => c.url === alert.url) : undefined) ||
+                  null;
+
                 return (
-                  <button
-                    key={day.date}
-                    type="button"
-                    onClick={onOpenCalendar}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 10,
-                      textAlign: 'left',
-                      padding: '2px 0',
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flex: 1 }}>
-                      <span className="tag">{fmtShort(day.date)}</span>
+                  <div key={alert.id}>
+                    <button
+                      type="button"
+                      className="home-row"
+                      onClick={() => {
+                        if (matchedCourse) {
+                          onSelectCourse(matchedCourse);
+                        } else if (alert.url || alert.postback) {
+                          onOpenLiveLink(alert.url, alert.postback);
+                        } else {
+                          onJumpTab('notices');
+                        }
+                      }}
+                    >
                       <span
-                        style={{
-                          fontSize: 13,
-                          fontWeight: 600,
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap',
-                        }}
+                        className={`tag ${alert.type === 'cancel' || alert.type === 'makeup' ? 'tag-solid' : ''}`}
+                        style={{ fontSize: 11, padding: '4px 10px', flexShrink: 0 }}
                       >
-                        {day.dayLabel || badge}
+                        {alertLabel(alert.type)}
                       </span>
-                    </div>
-                    <span className="tag">{badge}</span>
-                  </button>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontSize: 15, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {matchedCourse?.title || alert.course}
+                        </div>
+                        <div style={{ fontSize: 13, color: 'var(--ink-secondary)', marginTop: 3 }}>
+                          {matchedCourse
+                            ? `${alert.date ? `${alert.date} ` : ''}${alertLabel(alert.type)}${matchedCourse.room ? ` · ${matchedCourse.room}` : ''}`
+                            : alert.detail}
+                        </div>
+                      </div>
+                      <ChevronRight size={17} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
+                    </button>
+                    {idx < portal.alerts.length - 1 && (
+                      <div className="hairline" style={{ margin: '0 18px', width: 'auto' }} />
+                    )}
+                  </div>
                 );
               })}
             </div>
           </motion.section>
-        );
-      })()}
-      </div>
+        )}
 
-      {/* Right Column: Assignments, Surveys, CCS Messages, Latest Notices */}
-      <div className="home-col">
-        {/* Assignments / Deadlines */}
-      {portal.assignments.length > 0 && (
-        <motion.section variants={fadeUp}>
-          <div className="section-header">
-            <span className="section-title">課題・提出期限</span>
-            <span className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
-              残り {pendingAssignments.length}
-            </span>
-          </div>
+        {/* Today's / Next Day's Timetable in a Single Clean Grouped Card */}
+        {displayCourses.length > 0 && (
+          <motion.section variants={fadeUp}>
+            <div className="home-section-head">
+              <span className="home-section-title">
+                {todayCourses.length > 0 ? '今日の時間割' : '次の授業日の時間割'}
+              </span>
+              <button type="button" className="section-link" style={{ fontSize: 13 }} onClick={() => onJumpTab('timetable')}>
+                すべて見る <ChevronRight size={15} />
+              </button>
+            </div>
 
-          <div className="card" style={{ padding: 6 }}>
-            {portal.assignments.map((item: AssignmentItem, idx) => (
-              <div key={item.id}>
-                <div
-                  style={{
-                    width: '100%',
-                    padding: '8px 10px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 8,
-                    borderRadius: 14,
-                  }}
-                >
-                  <button
-                    type="button"
-                    aria-label={item.completed ? '未完了に戻す' : '完了にする'}
-                    onClick={() => onToggleAssignment(item.id)}
-                    style={{ padding: 4, display: 'grid', placeItems: 'center', flexShrink: 0 }}
-                  >
-                    <motion.div
-                      animate={{
-                        backgroundColor: item.completed ? 'var(--inverted-bg)' : 'transparent',
-                        borderColor: item.completed ? 'var(--inverted-bg)' : 'var(--border-strong)',
-                      }}
-                      style={{
-                        width: 22,
-                        height: 22,
-                        borderRadius: 7,
-                        border: '1.5px solid var(--border-strong)',
-                        display: 'grid',
-                        placeItems: 'center',
-                        color: 'var(--inverted-ink)',
-                      }}
+            <div className="home-group-card">
+              {displayCourses.map((course, idx) => {
+                const isCancelled = course.status === 'cancelled';
+                return (
+                  <div key={course.id}>
+                    <button
+                      type="button"
+                      className="home-row"
+                      onClick={() => onSelectCourse(course)}
+                      style={{ opacity: isCancelled ? 0.56 : 1 }}
                     >
-                      {item.completed && (
-                        <motion.span
-                          initial={{ scale: 0 }}
-                          animate={{ scale: 1 }}
-                          transition={{ type: 'spring', stiffness: 500, damping: 24 }}
-                          style={{ display: 'grid', placeItems: 'center' }}
-                        >
-                          <Check size={13} strokeWidth={2.8} />
-                        </motion.span>
-                      )}
-                    </motion.div>
-                  </button>
-
-                  <motion.button
-                    type="button"
-                    whileTap={{ scale: 0.985 }}
-                    onClick={() => {
-                      if (item.url && isDirectCcsSubmissionUrl(item.url, `${item.title} ${item.courseTitle}`)) {
-                        window.open(item.url, '_blank', 'noopener,noreferrer');
-                      } else if (item.url || item.postback) {
-                        onOpenLiveLink(item.url, item.postback);
-                      } else {
-                        onToggleAssignment(item.id);
-                      }
-                    }}
-                    style={{
-                      flex: 1,
-                      minWidth: 0,
-                      padding: '4px 2px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 10,
-                      textAlign: 'left',
-                    }}
-                  >
-                    <div style={{ flex: 1, minWidth: 0, opacity: item.completed ? 0.45 : 1 }}>
                       <div
                         style={{
-                          fontSize: 13,
-                          fontWeight: 600,
-                          textDecoration: item.completed ? 'line-through' : 'none',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap',
+                          width: 52,
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: 'center',
+                          borderRight: '1px solid var(--border)',
+                          paddingRight: 14,
+                          flexShrink: 0,
                         }}
                       >
-                        {item.title}
+                        <span className="mono" style={{ fontSize: 20, fontWeight: 800, lineHeight: 1 }}>
+                          {course.period}
+                        </span>
+                        <span className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)', marginTop: 5 }}>
+                          {course.startTime}
+                        </span>
                       </div>
-                      <div style={{ fontSize: 11, color: 'var(--ink-muted)', marginTop: 2 }}>
-                        {item.courseTitle}
+
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <span
+                            style={{
+                              fontSize: 15.5,
+                              fontWeight: 700,
+                              textDecoration: isCancelled ? 'line-through' : 'none',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            {course.title}
+                          </span>
+                          {course.status === 'room_changed' && (
+                            <span className="tag tag-solid" style={{ fontSize: 10, padding: '2px 7px', flexShrink: 0 }}>
+                              教室変更
+                            </span>
+                          )}
+                          {isCancelled && (
+                            <span className="tag tag-dashed" style={{ fontSize: 10, padding: '2px 7px', flexShrink: 0 }}>
+                              休講
+                            </span>
+                          )}
+                        </div>
+                        <div
+                          style={{
+                            marginTop: 4,
+                            fontSize: 13,
+                            color: 'var(--ink-secondary)',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {course.room}
+                          {course.instructor ? ` · ${course.instructor}` : ''}
+                        </div>
                       </div>
-                    </div>
 
-                    <span
-                      className={`mono tag ${item.urgent && !item.completed ? 'tag-solid' : ''}`}
-                      style={{ fontSize: 10, padding: '3px 8px' }}
-                    >
-                      <Clock size={10} />
-                      {item.completed ? '完了' : item.dueLabel}
-                    </span>
-
-                    {(item.url || item.postback) && (
-                      <ExternalLink size={14} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
+                      <ChevronRight size={17} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
+                    </button>
+                    {idx < displayCourses.length - 1 && (
+                      <div className="hairline" style={{ margin: '0 18px', width: 'auto' }} />
                     )}
-                  </motion.button>
+                  </div>
+                );
+              })}
+            </div>
+          </motion.section>
+        )}
+      </div>
+
+      {/* Right Column: Segmented Tasks/Surveys & Latest Info */}
+      <div className="home-col">
+        {/* Card 1: 課題・アンケート (strictly separated via segmented switcher) */}
+        {(portal.assignments.length > 0 || surveys.length > 0) && (
+          <motion.section variants={fadeUp}>
+            <div className="home-section-head">
+              <span className="home-section-title">やること</span>
+              <span className="mono" style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
+                残り {todoTab === 'assignments' ? pendingAssignments.length : pendingSurveys.length}件
+              </span>
+            </div>
+
+            <div className="home-group-card">
+              {portal.assignments.length > 0 && surveys.length > 0 && (
+                <div style={{ padding: '12px 14px 6px' }}>
+                  <div className="segmented" style={{ width: '100%' }}>
+                    {(
+                      [
+                        { id: 'assignments', label: '課題', count: pendingAssignments.length },
+                        { id: 'surveys', label: 'アンケート', count: pendingSurveys.length },
+                      ] as const
+                    ).map((t) => {
+                      const active = todoTab === t.id;
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => {
+                            setTodoTab(t.id);
+                            setShowAllTodo(false);
+                          }}
+                          className={`segmented-btn ${active ? 'active' : ''}`}
+                          style={{ flex: 1, fontSize: 13, padding: '7px 10px' }}
+                        >
+                          {active && (
+                            <motion.span
+                              layoutId="home-todo-pill"
+                              className="segmented-indicator"
+                              transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                            />
+                          )}
+                          <span>
+                            {t.label} ({t.count})
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-                {idx < portal.assignments.length - 1 && (
-                  <div className="hairline" style={{ margin: '0 12px', width: 'auto' }} />
+              )}
+
+              <AnimatePresence mode="wait">
+                {todoTab === 'assignments' && portal.assignments.length > 0 ? (
+                  <motion.div
+                    key="todo-assignments"
+                    initial={{ opacity: 0, y: 4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -4 }}
+                    transition={{ duration: 0.16 }}
+                  >
+                    {visibleAssignments.map((item: AssignmentItem, idx) => (
+                      <div key={item.id}>
+                        <div className="home-row" style={{ padding: '14px 16px', cursor: 'default' }}>
+                          <button
+                            type="button"
+                            aria-label={item.completed ? '未完了に戻す' : '完了にする'}
+                            onClick={() => onToggleAssignment(item.id)}
+                            style={{ padding: 4, display: 'grid', placeItems: 'center', flexShrink: 0 }}
+                          >
+                            <motion.div
+                              animate={{
+                                backgroundColor: item.completed ? 'var(--inverted-bg)' : 'transparent',
+                                borderColor: item.completed ? 'var(--inverted-bg)' : 'var(--border-strong)',
+                              }}
+                              style={{
+                                width: 24,
+                                height: 24,
+                                borderRadius: 8,
+                                border: '1.5px solid var(--border-strong)',
+                                display: 'grid',
+                                placeItems: 'center',
+                                color: 'var(--inverted-ink)',
+                              }}
+                            >
+                              {item.completed && <Check size={14} strokeWidth={2.8} />}
+                            </motion.div>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (item.url && isDirectCcsSubmissionUrl(item.url, `${item.title} ${item.courseTitle}`)) {
+                                window.open(item.url, '_blank', 'noopener,noreferrer');
+                              } else if (item.url || item.postback) {
+                                onOpenLiveLink(item.url, item.postback);
+                              } else {
+                                onToggleAssignment(item.id);
+                              }
+                            }}
+                            style={{
+                              flex: 1,
+                              minWidth: 0,
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 10,
+                              textAlign: 'left',
+                            }}
+                          >
+                            <div style={{ flex: 1, minWidth: 0, opacity: item.completed ? 0.45 : 1 }}>
+                              <div
+                                style={{
+                                  fontSize: 15,
+                                  fontWeight: 600,
+                                  textDecoration: item.completed ? 'line-through' : 'none',
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                  whiteSpace: 'nowrap',
+                                }}
+                              >
+                                {item.title}
+                              </div>
+                              <div style={{ fontSize: 12.5, color: 'var(--ink-muted)', marginTop: 3 }}>
+                                {item.courseTitle}
+                              </div>
+                            </div>
+
+                            <span
+                              className={`mono tag ${item.urgent && !item.completed ? 'tag-solid' : ''}`}
+                              style={{ fontSize: 11, padding: '4px 9px', flexShrink: 0 }}
+                            >
+                              <Clock size={11} />
+                              {item.completed ? '完了' : item.dueLabel}
+                            </span>
+
+                            {(item.url || item.postback) && (
+                              <ExternalLink size={15} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
+                            )}
+                          </button>
+                        </div>
+                        {idx < visibleAssignments.length - 1 && (
+                          <div className="hairline" style={{ margin: '0 16px', width: 'auto' }} />
+                        )}
+                      </div>
+                    ))}
+                    {portal.assignments.length > 4 && (
+                      <>
+                        <div className="hairline" />
+                        <button
+                          type="button"
+                          onClick={() => setShowAllTodo((v) => !v)}
+                          style={{
+                            width: '100%',
+                            padding: '12px 16px',
+                            fontSize: 13,
+                            fontWeight: 600,
+                            color: 'var(--ink-secondary)',
+                            textAlign: 'center',
+                          }}
+                        >
+                          {showAllTodo ? '折りたたむ' : `すべて表示（全${portal.assignments.length}件）`}
+                        </button>
+                      </>
+                    )}
+                  </motion.div>
+                ) : (
+                  <motion.div
+                    key="todo-surveys"
+                    initial={{ opacity: 0, y: 4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -4 }}
+                    transition={{ duration: 0.16 }}
+                  >
+                    {visibleSurveys.map((item: SurveyItem, idx) => {
+                      const rowInner = (
+                        <>
+                          <div style={{ flex: 1, minWidth: 0, opacity: item.completed ? 0.45 : 1 }}>
+                            <div
+                              style={{
+                                fontSize: 15,
+                                fontWeight: 600,
+                                textDecoration: item.completed ? 'line-through' : 'none',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              {item.title}
+                            </div>
+                            {item.courseTitle && (
+                              <div style={{ fontSize: 12.5, color: 'var(--ink-muted)', marginTop: 3 }}>
+                                {item.courseTitle}
+                              </div>
+                            )}
+                          </div>
+                          <span
+                            className={`mono tag ${item.urgent && !item.completed ? 'tag-solid' : ''}`}
+                            style={{ fontSize: 11, padding: '4px 9px', flexShrink: 0 }}
+                          >
+                            <Clock size={11} />
+                            {item.completed ? '回答済' : item.dueLabel}
+                          </span>
+                          {(item.url || item.postback) && (
+                            <ExternalLink size={15} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
+                          )}
+                        </>
+                      );
+
+                      return (
+                        <div key={item.id}>
+                          {item.url ? (
+                            <a href={item.url} target="_blank" rel="noreferrer" className="home-row" style={{ padding: '15px 18px' }}>
+                              {rowInner}
+                            </a>
+                          ) : (
+                            <button
+                              type="button"
+                              className="home-row"
+                              style={{ padding: '15px 18px' }}
+                              onClick={() => {
+                                if (item.postback) {
+                                  onOpenLiveLink(null, item.postback);
+                                } else {
+                                  onToggleSurvey(item.id);
+                                }
+                              }}
+                            >
+                              {rowInner}
+                            </button>
+                          )}
+                          {idx < visibleSurveys.length - 1 && (
+                            <div className="hairline" style={{ margin: '0 16px', width: 'auto' }} />
+                          )}
+                        </div>
+                      );
+                    })}
+                    {surveys.length > 4 && (
+                      <>
+                        <div className="hairline" />
+                        <button
+                          type="button"
+                          onClick={() => setShowAllTodo((v) => !v)}
+                          style={{
+                            width: '100%',
+                            padding: '12px 16px',
+                            fontSize: 13,
+                            fontWeight: 600,
+                            color: 'var(--ink-secondary)',
+                            textAlign: 'center',
+                          }}
+                        >
+                          {showAllTodo ? '折りたたむ' : `すべて表示（全${surveys.length}件）`}
+                        </button>
+                      </>
+                    )}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          </motion.section>
+        )}
+
+        {/* Card 2: 新着・予定 (Messages / Notices / Chapel & Holidays) */}
+        {availableFeedTabs.length > 0 && (
+          <motion.section variants={fadeUp}>
+            <div className="home-section-head">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span className="home-section-title">新着・予定</span>
+                {activeFeedTab === 'messages' && recentMessageCount > 0 && (
+                  <span className="tag tag-solid mono" style={{ fontSize: 11, padding: '2px 8px' }}>
+                    新着 {recentMessageCount}件
+                  </span>
                 )}
               </div>
-            ))}
-          </div>
-        </motion.section>
-      )}
-
-      {/* Surveys / Questionnaires */}
-      {(portal.surveys || []).length > 0 && (
-        <motion.section variants={fadeUp}>
-          <div className="section-header">
-            <span className="section-title">アンケート</span>
-            <span className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
-              残り {pendingSurveys.length}
-            </span>
-          </div>
-
-          <div className="card" style={{ padding: 6 }}>
-            {(portal.surveys || []).map((item: SurveyItem, idx) => {
-              const surveyContent = (
-                <>
-                  <div style={{ flex: 1, minWidth: 0, opacity: item.completed ? 0.45 : 1 }}>
-                    <div
-                      style={{
-                        fontSize: 13,
-                        fontWeight: 600,
-                        textDecoration: item.completed ? 'line-through' : 'none',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      {item.title}
-                    </div>
-                    {item.courseTitle && (
-                      <div style={{ fontSize: 11, color: 'var(--ink-muted)', marginTop: 2 }}>
-                        {item.courseTitle}
-                      </div>
-                    )}
-                  </div>
-
-                  <span
-                    className={`mono tag ${item.urgent && !item.completed ? 'tag-solid' : ''}`}
-                    style={{ fontSize: 10, padding: '3px 8px' }}
-                  >
-                    <Clock size={10} />
-                    {item.completed ? '回答済' : item.dueLabel}
-                  </span>
-
-                  {(item.url || item.postback) && (
-                    <ExternalLink size={14} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
-                  )}
-                </>
-              );
-
-              return (
-                <div key={item.id}>
-                  {item.url ? (
-                    <a
-                      href={item.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      style={{
-                        width: '100%',
-                        padding: '12px 12px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 12,
-                        textAlign: 'left',
-                        borderRadius: 14,
-                      }}
-                    >
-                      {surveyContent}
-                    </a>
-                  ) : (
-                    <motion.button
-                      type="button"
-                      whileTap={{ scale: 0.985 }}
-                      onClick={() => {
-                        if (item.postback) {
-                          onOpenLiveLink(null, item.postback);
-                        } else {
-                          onToggleSurvey(item.id);
-                        }
-                      }}
-                      style={{
-                        width: '100%',
-                        padding: '12px 12px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 12,
-                        textAlign: 'left',
-                        borderRadius: 14,
-                      }}
-                    >
-                      {surveyContent}
-                    </motion.button>
-                  )}
-                  {idx < (portal.surveys || []).length - 1 && (
-                    <div className="hairline" style={{ margin: '0 12px', width: 'auto' }} />
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </motion.section>
-      )}
-
-      {/* Latest CCS Messages Preview */}
-      {latestMessages.length > 0 && (
-        <motion.section variants={fadeUp}>
-          <div className="section-header">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span className="section-title">CCSメッセージ</span>
-              {recentMessageCount > 0 && (
-                <span className="tag tag-solid mono" style={{ fontSize: 10, padding: '2px 7px' }}>
-                  新着 {recentMessageCount}件
-                </span>
-              )}
+              <button
+                type="button"
+                className="section-link"
+                style={{ fontSize: 13 }}
+                onClick={() => {
+                  if (activeFeedTab === 'calendar') {
+                    onOpenCalendar?.();
+                  } else {
+                    onJumpTab(activeFeedTab);
+                  }
+                }}
+              >
+                すべて見る <ChevronRight size={15} />
+              </button>
             </div>
-            <button type="button" className="section-link" onClick={() => onJumpTab('messages')}>
-              すべて見る <ChevronRight size={14} />
-            </button>
-          </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {latestMessages.slice(0, 3).map((msg) => (
-              <motion.button
-                key={msg.id}
-                type="button"
-                whileTap={{ scale: 0.985 }}
-                onClick={() => (onSelectMessage ? onSelectMessage(msg) : onJumpTab('messages'))}
-                className="card card-interactive"
-                style={{ padding: '13px 15px', textAlign: 'left', width: '100%' }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                    {isRecentNotificationDate(msg.date, 3) && (
-                      <span
-                        style={{
-                          width: 6,
-                          height: 6,
-                          borderRadius: '50%',
-                          background: 'var(--ink)',
-                          flexShrink: 0,
-                        }}
-                      />
-                    )}
-                    <span className="tag" style={{ fontSize: 10, padding: '1px 7px' }}>
-                      {msg.category}
-                    </span>
-                    <span
-                      style={{
-                        fontSize: 11,
-                        color: 'var(--ink-secondary)',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      {msg.courseName || msg.sender}
-                    </span>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-                    <span className="mono" style={{ fontSize: 10, color: 'var(--ink-muted)' }}>
-                      {msg.date}
-                    </span>
-                    <Mail size={12} color="var(--ink-muted)" />
+            <div className="home-group-card">
+              {availableFeedTabs.length > 1 && (
+                <div style={{ padding: '12px 14px 6px' }}>
+                  <div className="segmented" style={{ width: '100%' }}>
+                    {availableFeedTabs.map((tabKey) => {
+                      const active = activeFeedTab === tabKey;
+                      const label =
+                        tabKey === 'messages'
+                          ? 'メッセージ'
+                          : tabKey === 'notices'
+                            ? 'お知らせ'
+                            : 'チャペル・休日';
+                      return (
+                        <button
+                          key={tabKey}
+                          type="button"
+                          onClick={() => setFeedTab(tabKey)}
+                          className={`segmented-btn ${active ? 'active' : ''}`}
+                          style={{ flex: 1, fontSize: 12.5, padding: '7px 8px' }}
+                        >
+                          {active && (
+                            <motion.span
+                              layoutId="home-feed-pill"
+                              className="segmented-indicator"
+                              transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                            />
+                          )}
+                          <span>{label}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
-                <div
-                  style={{
-                    marginTop: 6,
-                    fontSize: 13,
-                    fontWeight: msg.unread ? 700 : 600,
-                    lineHeight: 1.4,
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  {msg.subject}
-                </div>
-              </motion.button>
-            ))}
-          </div>
-        </motion.section>
-      )}
+              )}
 
-      {/* Latest Notices Preview */}
-      {portal.notices.length > 0 && (
-        <motion.section variants={fadeUp}>
-          <div className="section-header">
-            <span className="section-title">最新のお知らせ</span>
-            <button type="button" className="section-link" onClick={() => onJumpTab('notices')}>
-              一覧へ <ChevronRight size={14} />
-            </button>
-          </div>
+              <AnimatePresence mode="wait">
+                {activeFeedTab === 'messages' && (
+                  <motion.div
+                    key="feed-messages"
+                    initial={{ opacity: 0, y: 4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -4 }}
+                    transition={{ duration: 0.16 }}
+                  >
+                    {latestMessages.slice(0, 3).map((msg, idx) => (
+                      <div key={msg.id}>
+                        <button
+                          type="button"
+                          className="home-row"
+                          onClick={() => (onSelectMessage ? onSelectMessage(msg) : onJumpTab('messages'))}
+                        >
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                              {isRecentNotificationDate(msg.date, 3) && (
+                                <span
+                                  style={{
+                                    width: 7,
+                                    height: 7,
+                                    borderRadius: '50%',
+                                    background: 'var(--ink)',
+                                    flexShrink: 0,
+                                  }}
+                                />
+                              )}
+                              <span style={{ fontSize: 12, color: 'var(--ink-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                {msg.courseName || msg.sender}
+                              </span>
+                              <span className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)', marginLeft: 'auto', flexShrink: 0 }}>
+                                {msg.date}
+                              </span>
+                            </div>
+                            <div
+                              style={{
+                                marginTop: 5,
+                                fontSize: 15,
+                                fontWeight: msg.unread ? 700 : 600,
+                                lineHeight: 1.4,
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              {msg.subject}
+                            </div>
+                          </div>
+                          <Mail size={16} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
+                        </button>
+                        {idx < Math.min(3, latestMessages.length) - 1 && (
+                          <div className="hairline" style={{ margin: '0 18px', width: 'auto' }} />
+                        )}
+                      </div>
+                    ))}
+                  </motion.div>
+                )}
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {portal.notices.slice(0, 3).map((notice) => (
-              <motion.button
-                key={notice.id}
-                type="button"
-                whileTap={{ scale: 0.985 }}
-                onClick={() => onSelectNotice(notice)}
-                className="card card-interactive"
-                style={{ padding: '14px 16px', textAlign: 'left', width: '100%' }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-                    {notice.unread && (
-                      <span
-                        style={{
-                          width: 6,
-                          height: 6,
-                          borderRadius: '50%',
-                          background: 'var(--ink)',
-                          flexShrink: 0,
-                        }}
-                      />
-                    )}
-                    <span className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
-                      {notice.date}
-                    </span>
-                    <span style={{ fontSize: 11, color: 'var(--ink-secondary)' }}>{notice.sender}</span>
-                  </div>
-                  <FileText size={13} color="var(--ink-muted)" />
-                </div>
-                <div
-                  style={{
-                    marginTop: 6,
-                    fontSize: 13,
-                    fontWeight: 600,
-                    lineHeight: 1.45,
-                  }}
-                >
-                  {notice.title}
-                </div>
-              </motion.button>
-            ))}
-          </div>
-        </motion.section>
-      )}
+                {activeFeedTab === 'notices' && (
+                  <motion.div
+                    key="feed-notices"
+                    initial={{ opacity: 0, y: 4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -4 }}
+                    transition={{ duration: 0.16 }}
+                  >
+                    {portal.notices.slice(0, 3).map((notice, idx) => (
+                      <div key={notice.id}>
+                        <button
+                          type="button"
+                          className="home-row"
+                          onClick={() => onSelectNotice(notice)}
+                        >
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                              {notice.unread && (
+                                <span
+                                  style={{
+                                    width: 7,
+                                    height: 7,
+                                    borderRadius: '50%',
+                                    background: 'var(--ink)',
+                                    flexShrink: 0,
+                                  }}
+                                />
+                              )}
+                              <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>{notice.sender}</span>
+                              <span className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)', marginLeft: 'auto' }}>
+                                {notice.date}
+                              </span>
+                            </div>
+                            <div
+                              style={{
+                                marginTop: 5,
+                                fontSize: 15,
+                                fontWeight: 600,
+                                lineHeight: 1.45,
+                              }}
+                            >
+                              {notice.title}
+                            </div>
+                          </div>
+                          <FileText size={16} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
+                        </button>
+                        {idx < Math.min(3, portal.notices.length) - 1 && (
+                          <div className="hairline" style={{ margin: '0 18px', width: 'auto' }} />
+                        )}
+                      </div>
+                    ))}
+                  </motion.div>
+                )}
 
+                {activeFeedTab === 'calendar' && (
+                  <motion.div
+                    key="feed-calendar"
+                    initial={{ opacity: 0, y: 4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -4 }}
+                    transition={{ duration: 0.16 }}
+                  >
+                    {previewChapels.map(({ day, event }, idx) => (
+                      <div key={event.id}>
+                        <button type="button" className="home-row" onClick={onOpenCalendar}>
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                              <span className="tag tag-solid" style={{ fontSize: 11, padding: '2px 8px' }}>
+                                {fmtShortDate(day.date)}
+                              </span>
+                              {event.campus ? (
+                                <span className="tag" style={{ fontSize: 11, padding: '2px 8px' }}>
+                                  {event.campus}
+                                </span>
+                              ) : null}
+                            </div>
+                            <div style={{ marginTop: 5, fontSize: 15, fontWeight: 600, lineHeight: 1.45 }}>
+                              {event.title}
+                            </div>
+                          </div>
+                          <Calendar size={16} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
+                        </button>
+                        {(idx < previewChapels.length - 1 || previewHolidays.length > 0) && (
+                          <div className="hairline" style={{ margin: '0 18px', width: 'auto' }} />
+                        )}
+                      </div>
+                    ))}
+                    {previewHolidays.map((day, idx) => {
+                      const badge = day.isExam ? '試験' : day.isBreak ? '休暇' : day.isHoliday ? '休日' : '行事';
+                      return (
+                        <div key={day.date}>
+                          <button type="button" className="home-row" onClick={onOpenCalendar}>
+                            <span className="tag" style={{ fontSize: 11, padding: '3px 9px', flexShrink: 0 }}>
+                              {fmtShortDate(day.date)}
+                            </span>
+                            <span
+                              style={{
+                                flex: 1,
+                                fontSize: 15,
+                                fontWeight: 600,
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              {day.dayLabel || badge}
+                            </span>
+                            <span className="tag" style={{ fontSize: 11, padding: '3px 9px', flexShrink: 0 }}>
+                              {badge}
+                            </span>
+                          </button>
+                          {idx < previewHolidays.length - 1 && (
+                            <div className="hairline" style={{ margin: '0 18px', width: 'auto' }} />
+                          )}
+                        </div>
+                      );
+                    })}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          </motion.section>
+        )}
       </div>
     </motion.div>
   );

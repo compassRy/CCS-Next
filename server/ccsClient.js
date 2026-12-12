@@ -2884,19 +2884,26 @@ export function parseCourseDetailPage(html, pageUrl) {
     textbooks.push({ category: currentCategory || '教材', title: bookText });
   });
 
-  // Instructor profile
-  let staff = null;
-  const $teacher = $('#ctl00_ContentMain_ctlPanelStaffGuideContents section.teacher').first();
-  if ($teacher.length > 0) {
+  // Instructor profiles (support multiple instructors per course)
+  const staffList = [];
+  $('#ctl00_ContentMain_ctlPanelStaffGuideContents section.teacher').each((_, el) => {
+    const $teacher = $(el);
     const $nameLink = $teacher.find('h3 a').first();
     const name = cleanText($nameLink.text() || $teacher.find('h3').first().text());
     const profileUrl = tryResolveCcsHref($nameLink.attr('href'), pageUrl);
     const affiliation = extractHtmlWithNewlines($, $teacher.children('p').first()).replace(/\n+/g, ' · ');
     const bio = extractHtmlWithNewlines($, $teacher.find('section div').first());
-    if (name || affiliation || bio) {
-      staff = { name, affiliation, bio, profileUrl };
+    const rawPhotoSrc = cleanText($teacher.find('img.teacherphoto').first().attr('src') || '');
+    let photoUrl = null;
+    if (rawPhotoSrc && !/nopic\.(?:gif|png|jpg|jpeg)/i.test(rawPhotoSrc)) {
+      const normalizedSrc = rawPhotoSrc.replace(/^http:\/\/ccs2\.ngu\.ac\.jp\//i, 'https://ccs2.ngu.ac.jp/');
+      photoUrl = tryResolveCcsHref(normalizedSrc, pageUrl);
     }
-  }
+    if (name || affiliation || bio || photoUrl) {
+      staffList.push({ name, affiliation, bio, profileUrl, photoUrl });
+    }
+  });
+  const staff = staffList[0] || null;
 
   // Class changes (休講・補講・教室変更)
   const classChanges = [];
@@ -2954,6 +2961,7 @@ export function parseCourseDetailPage(html, pageUrl) {
     themes,
     textbooks,
     staff,
+    staffList,
   };
 }
 

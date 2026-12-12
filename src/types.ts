@@ -264,6 +264,7 @@ export interface CourseStaffInfo {
   affiliation: string;
   bio: string;
   profileUrl?: string | null;
+  photoUrl?: string | null;
 }
 
 export interface CourseDetailData {
@@ -292,6 +293,7 @@ export interface CourseDetailData {
   themes: CourseThemeItem[];
   textbooks: CourseTextbookItem[];
   staff: CourseStaffInfo | null;
+  staffList?: CourseStaffInfo[];
 }
 
 export interface CourseClassChangeItem {
