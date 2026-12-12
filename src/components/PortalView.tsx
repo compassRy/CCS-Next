@@ -1,9 +1,10 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   ChevronRight,
   FileCode2,
 } from 'lucide-react';
+import { getYearProgress, type YearProgressMode } from '../utils/yearProgress';
 import type { MenuLinkItem, PortalPayload } from '../types';
 
 interface PortalViewProps {
@@ -26,6 +27,9 @@ export function PortalView({
     }
     return Array.from(map.entries());
   }, [portal.menuLinks]);
+
+  const [yearMode, setYearMode] = useState<YearProgressMode>('academic');
+  const yearProgress = useMemo(() => getYearProgress(new Date(), yearMode), [yearMode]);
 
   const earned = portal.profile.earnedCredits ?? 0;
   const required = portal.profile.requiredCredits ?? 124;
@@ -53,9 +57,10 @@ export function PortalView({
         </h2>
       </div>
 
-      {/* Enlarged Profile + Animated Credits Ring Card */}
+      {/* Enlarged Profile + Animated Credits Ring + Year Progress Meter Card */}
       <div className="card dot-surface profile-hero-card">
-        <div style={{ minWidth: 0, flex: 1 }}>
+        <div className="profile-hero-top">
+          <div style={{ minWidth: 0, flex: 1 }}>
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
             <span className="mono" style={{ fontSize: 12.5, color: 'var(--ink-muted)', letterSpacing: '0.04em' }}>
               {portal.profile.loginId}
@@ -171,6 +176,62 @@ export function PortalView({
             </div>
           </div>
         )}
+        </div>
+
+        {/* Academic / Calendar Year Progress Meter */}
+        <div className="year-meter">
+          <div className="year-meter-head">
+            <div className="year-meter-left">
+              <span className="year-meter-title">{yearProgress.label}の進捗</span>
+              <div className="year-meter-toggle" role="group" aria-label="進捗期間の切替">
+                <button
+                  type="button"
+                  onClick={() => setYearMode('academic')}
+                  className={`year-meter-toggle-btn ${yearMode === 'academic' ? 'active' : ''}`}
+                >
+                  年度
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setYearMode('calendar')}
+                  className={`year-meter-toggle-btn ${yearMode === 'calendar' ? 'active' : ''}`}
+                >
+                  1年
+                </button>
+              </div>
+            </div>
+
+            <div className="year-meter-right">
+              <span className="year-meter-pct mono">{yearProgress.percent.toFixed(1)}%</span>
+              <span className="year-meter-meta mono">
+                残り {yearProgress.remainingDays}日（{yearProgress.elapsedDays}/{yearProgress.totalDays}日）
+              </span>
+            </div>
+          </div>
+
+          <div
+            className="year-meter-track"
+            role="progressbar"
+            aria-label={`${yearProgress.label}の進捗`}
+            aria-valuenow={yearProgress.percent}
+            aria-valuemin={0}
+            aria-valuemax={100}
+          >
+            <motion.div
+              key={yearMode}
+              className="year-meter-fill"
+              initial={{ width: 0 }}
+              animate={{ width: `${yearProgress.percent}%` }}
+              transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
+            />
+          </div>
+
+          <div className="year-meter-ticks mono">
+            {yearProgress.ticks.map((tick) => (
+              <span key={tick}>{tick}</span>
+            ))}
+          </div>
+        </div>
       </div>
 
       {/* Live Document Reader Button when available */}
