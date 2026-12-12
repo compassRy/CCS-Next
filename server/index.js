@@ -19,13 +19,26 @@ const MAX_SESSIONS = 500;
 /** @type {Map<string, CcsSessionClient>} */
 const sessions = new Map();
 
-// Periodic cleanup of expired in-memory CCS2 sessions
+const FEEDBACK_CATEGORIES = new Set(['機能リクエスト', 'デザイン・UI', '不具合報告', 'その他']);
+const MAX_FEEDBACK_ENTRIES = 100;
+const FEEDBACK_RATE_WINDOW_MS = 10 * 60 * 1000;
+const FEEDBACK_RATE_MAX = 10;
+const feedbackEntries = [];
+/** @type {Map<string, number[]>} */
+const feedbackRateMap = new Map();
+
+// Periodic cleanup of expired in-memory CCS sessions
 setInterval(() => {
   const now = Date.now();
   for (const [sid, client] of sessions.entries()) {
     if (now - client.lastActiveAt > SESSION_TTL_MS) {
       sessions.delete(sid);
     }
+  }
+  for (const [ip, hits] of feedbackRateMap.entries()) {
+    const recent = hits.filter((t) => now - t < FEEDBACK_RATE_WINDOW_MS);
+    if (recent.length === 0) feedbackRateMap.delete(ip);
+    else feedbackRateMap.set(ip, recent);
   }
 }, 5 * 60 * 1000).unref();
 
@@ -138,7 +151,7 @@ app.post('/api/auth/login', async (req, res) => {
     setSessionCookie(req, res, sid);
     return res.json({ ok: true, portal });
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'CCS2へのログインに失敗しました。';
+    const message = err instanceof Error ? err.message : 'CCSへのログインに失敗しました。';
     return res.status(401).json({ error: message });
   }
 });
@@ -233,6 +246,60 @@ app.get('/api/portal/debug', (req, res) => {
   });
 });
 
+// Receive user improvement feedback / bug reports
+app.post('/api/feedback', async (req, res) => {
+  const now = Date.now();
+  const ip = req.ip || 'unknown';
+  const recent = (feedbackRateMap.get(ip) || []).filter((t) => now - t < FEEDBACK_RATE_WINDOW_MS);
+  if (recent.length >= FEEDBACK_RATE_MAX) {
+    return res.status(429).json({ error: '送信回数が上限に達しました。しばらくしてからお試しください。' });
+  }
+
+  const rawCategory = typeof req.body?.category === 'string' ? req.body.category.trim() : '';
+  const category = FEEDBACK_CATEGORIES.has(rawCategory) ? rawCategory : '機能リクエスト';
+  const rawMessage = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
+  if (rawMessage.length < 3 || rawMessage.length > 1000) {
+    return res.status(400).json({ error: '改善案は3〜1000文字で入力してください。' });
+  }
+  const context = typeof req.body?.context === 'string' ? req.body.context.trim().slice(0, 60) : '';
+
+  recent.push(now);
+  feedbackRateMap.set(ip, recent);
+
+  const entry = {
+    id: crypto.randomBytes(8).toString('hex'),
+    category,
+    message: rawMessage,
+    context,
+    createdAt: new Date(now).toISOString(),
+  };
+
+  feedbackEntries.unshift(entry);
+  if (feedbackEntries.length > MAX_FEEDBACK_ENTRIES) {
+    feedbackEntries.length = MAX_FEEDBACK_ENTRIES;
+  }
+  console.log('[VIBE-CCS FEEDBACK]', JSON.stringify(entry));
+
+  let forwarded = false;
+  const webhookUrl = (process.env.FEEDBACK_WEBHOOK_URL || '').trim();
+  if (webhookUrl.startsWith('https://')) {
+    const summary = `[Vibe CCS / ${category}]${context ? ` (${context})` : ''}\n${rawMessage}`;
+    try {
+      const hookRes = await fetch(webhookUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content: summary, text: summary }),
+        signal: AbortSignal.timeout(5000),
+      });
+      forwarded = hookRes.ok;
+    } catch {
+      forwarded = false;
+    }
+  }
+
+  return res.json({ ok: true, id: entry.id, forwarded });
+});
+
 // Serve built PWA in production mode
 if (fs.existsSync(DIST_DIR)) {
   app.use(
@@ -267,7 +334,7 @@ function getLanUrls(port) {
 }
 
 const server = app.listen(PORT, '0.0.0.0', () => {
-  console.log(`\n  CCS MONO Server running:`);
+  console.log(`\n  Vibe CCS Server running:`);
   console.log(`  - Local:   http://localhost:${PORT}`);
   for (const lan of getLanUrls(PORT)) {
     console.log(`  - Phone:   ${lan}`);

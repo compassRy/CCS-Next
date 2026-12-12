@@ -5,6 +5,7 @@ import {
   CalendarDays,
   Home,
   LayoutGrid,
+  MessageSquarePlus,
   Moon,
   RefreshCw,
   Sun,
@@ -15,6 +16,7 @@ import { HomeView } from './components/HomeView';
 import { TimetableView } from './components/TimetableView';
 import { NoticesView } from './components/NoticesView';
 import { PortalView } from './components/PortalView';
+import { FeedbackSheet } from './components/FeedbackSheet';
 import {
   CourseDetailSheet,
   LiveReaderSheet,
@@ -51,7 +53,7 @@ function normalizeLivePayload(raw: Record<string, unknown>): PortalPayload {
   return {
     mode: 'live',
     pageUrl: typeof raw.pageUrl === 'string' ? raw.pageUrl : undefined,
-    pageTitle: typeof raw.pageTitle === 'string' ? raw.pageTitle : 'CCS2 ポータル',
+    pageTitle: typeof raw.pageTitle === 'string' ? raw.pageTitle : 'CCS ポータル',
     fetchedAt: typeof raw.fetchedAt === 'string' ? raw.fetchedAt : new Date().toISOString(),
     profile: {
       loginId: profile.loginId || '',
@@ -96,6 +98,7 @@ export function App() {
   const [readerOpen, setReaderOpen] = useState(false);
   const [readerLoading, setReaderLoading] = useState(false);
   const [readerHistory, setReaderHistory] = useState<CleanDocument[]>([]);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -157,11 +160,11 @@ export function App() {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      throw new Error(data.error || 'CCS2へのログインに失敗しました。');
+      throw new Error(data.error || 'CCSへのログインに失敗しました。');
     }
     setPortal(normalizeLivePayload(data.portal));
     setActiveTab('home');
-    showToast('CCS2に接続しました');
+    showToast('CCSに接続しました');
   };
 
   const handleEnterDemo = () => {
@@ -193,7 +196,7 @@ export function App() {
           throw new Error(data.error || '更新に失敗しました');
         }
         setPortal(normalizeLivePayload(data.portal));
-        showToast('CCS2の最新情報を取得しました');
+        showToast('CCSの最新情報を取得しました');
       } else {
         await new Promise((r) => setTimeout(r, 450));
         showToast('最新状態です（デモモード）');
@@ -258,7 +261,7 @@ export function App() {
     postback?: PostbackAction | null
   ) => {
     if (!portal || portal.mode !== 'live') {
-      showToast('ライブCCS2ログイン時に実ページを開けます');
+      showToast('CCSログイン時に実ページを開けます');
       return;
     }
     setReaderOpen(true);
@@ -311,7 +314,7 @@ export function App() {
       setActiveTab('notices');
       return;
     }
-    showToast(`「${item.label}」は実CCS2ログイン後に利用できます`);
+    showToast(`「${item.label}」は実際のCCSログイン後に利用できます`);
   };
 
   const handleCopyDiagnostics = async () => {
@@ -378,10 +381,10 @@ export function App() {
                 style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}
               >
                 <div className="brand-cube" style={{ width: 44, height: 44, fontSize: 15, borderRadius: 14 }}>
-                  C.
+                  V.
                 </div>
                 <span className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)', letterSpacing: '0.12em' }}>
-                  CCS MONO
+                  Vibe CCS
                 </span>
               </motion.div>
             </div>
@@ -397,9 +400,9 @@ export function App() {
               {/* Sticky Glassmorphic Top Header */}
               <header className="top-header">
                 <div className="brand-mark">
-                  <div className="brand-cube">C.</div>
+                  <div className="brand-cube">V.</div>
                   <div className="brand-titles">
-                    <span className="brand-name">CCS MONO</span>
+                    <span className="brand-name">Vibe CCS</span>
                   </div>
                 </div>
 
@@ -409,6 +412,16 @@ export function App() {
                       DEMO
                     </span>
                   )}
+
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.9 }}
+                    onClick={() => setFeedbackOpen(true)}
+                    className="icon-btn"
+                    aria-label="改善案を送る"
+                  >
+                    <MessageSquarePlus size={15} />
+                  </motion.button>
 
                   <motion.button
                     type="button"
@@ -523,6 +536,7 @@ export function App() {
                           }
                         }}
                         onCopyDiagnostics={handleCopyDiagnostics}
+                        onOpenFeedback={() => setFeedbackOpen(true)}
                         onLogout={handleLogout}
                       />
                     </motion.div>
@@ -584,6 +598,13 @@ export function App() {
                   setReaderHistory([]);
                 }}
                 onNavigate={handleOpenLiveLink}
+              />
+
+              <FeedbackSheet
+                open={feedbackOpen}
+                onClose={() => setFeedbackOpen(false)}
+                currentTab={activeTab}
+                onSubmitted={showToast}
               />
             </>
           )}

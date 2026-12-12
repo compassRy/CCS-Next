@@ -227,12 +227,12 @@ export function HomeView({
         >
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
             <span className="tag tag-inv mono" style={{ fontSize: 10, letterSpacing: '0.08em' }}>
-              CCS2 接続済み
+              CCS 接続済み
             </span>
             <ArrowUpRight size={16} />
           </div>
           <h3 style={{ margin: 0, fontSize: 20, fontWeight: 700, letterSpacing: '-0.02em' }}>
-            {portal.pageTitle || 'CCS2 ポータルに接続済み'}
+            {portal.pageTitle || 'CCS ポータルに接続済み'}
           </h3>
           <p style={{ margin: '8px 0 0', fontSize: 12, color: 'var(--inverted-muted)', lineHeight: 1.6 }}>
             取得したメニュー {portal.menuLinks.length} 件・お知らせ {portal.notices.length} 件を閲覧できます。
@@ -652,7 +652,7 @@ export function HomeView({
             <div>
               <div style={{ fontSize: 12, fontWeight: 600 }}>デモデータ表示中</div>
               <div style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
-                ログアウトすると実際のCCS2にログインできます
+                ログアウトすると実際のCCSにログインできます
               </div>
             </div>
           </div>

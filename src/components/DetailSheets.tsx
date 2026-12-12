@@ -124,7 +124,7 @@ export function CourseDetailSheet({
                 onOpenLive(course.url, course.postback);
               }}
             >
-              <span>CCS2 でこの授業ページを開く</span>
+              <span>CCS でこの授業ページを開く</span>
               <ExternalLink size={15} />
             </motion.button>
           )}
@@ -141,7 +141,7 @@ export function CourseDetailSheet({
                     key={mat.id}
                     type="button"
                     whileTap={{ scale: 0.985 }}
-                    onClick={() => onNotify(`「${mat.title}」はライブCCS2ログイン後にダウンロードできます`)}
+                    onClick={() => onNotify(`「${mat.title}」はCCSログイン後にダウンロードできます`)}
                     className="card card-interactive"
                     style={{
                       padding: '12px 14px',
@@ -259,7 +259,7 @@ export function NoticeDetailSheet({
                 onOpenLive(notice.url, notice.postback);
               }}
             >
-              <span>CCS2 ページ本文を読み込む</span>
+              <span>CCS ページ本文を読み込む</span>
               <ExternalLink size={15} />
             </motion.button>
           )}
@@ -322,7 +322,7 @@ export function LiveReaderSheet({
           <div style={{ padding: '44px 0', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
             <Loader2 size={22} className="spin" />
             <span className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
-              CCS2からページを取得中...
+              CCSからページを取得中...
             </span>
           </div>
         ) : document ? (

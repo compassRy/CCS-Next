@@ -1,7 +1,7 @@
 {
-  "name": "CCS MONO",
-  "short_name": "CCS MONO",
-  "description": "CCS2 ミニマル・モノクロクライアント",
+  "name": "Vibe CCS",
+  "short_name": "Vibe CCS",
+  "description": "Vibe CCS — 時間割・お知らせ・課題クライアント",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

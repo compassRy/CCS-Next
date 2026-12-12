@@ -87,7 +87,7 @@ export function LoginScreen({
       {/* Top Bar */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <span className="mono" style={{ fontSize: 11, letterSpacing: '0.1em', color: 'var(--ink-secondary)' }}>
-          CCS2
+          CCS
         </span>
 
         <motion.button
@@ -135,12 +135,11 @@ export function LoginScreen({
               boxShadow: 'var(--shadow-md)',
             }}
           >
-            <svg width="28" height="28" viewBox="0 0 32 32" fill="none">
+            <svg width="26" height="26" viewBox="0 0 32 32" fill="none">
               <path
-                d="M10 11.5C10 8.46 12.46 6 15.5 6H24V10H15.5C14.67 10 14 10.67 14 11.5V20.5C14 21.33 14.67 22 15.5 22H24V26H15.5C12.46 26 10 23.54 10 20.5V11.5Z"
+                d="M7.5 8L16 24.5L24.5 8H20.2L16 16.8L11.8 8H7.5Z"
                 fill="currentColor"
               />
-              <circle cx="22" cy="16" r="2.6" fill="currentColor" />
             </svg>
           </motion.div>
 
@@ -154,7 +153,7 @@ export function LoginScreen({
                 lineHeight: 1.15,
               }}
             >
-              CCS MONO
+              Vibe CCS
             </h1>
             <p
               style={{
@@ -265,11 +264,11 @@ export function LoginScreen({
             {loading ? (
               <>
                 <Loader2 size={17} className="spin" />
-                <span>CCS2へ接続中...</span>
+                <span>CCSへ接続中...</span>
               </>
             ) : (
               <>
-                <span>CCS2 にログイン</span>
+                <span>CCS にログイン</span>
                 <ArrowRight size={16} />
               </>
             )}
@@ -313,7 +312,7 @@ export function LoginScreen({
           >
             <ShieldCheck size={15} style={{ flexShrink: 0, marginTop: 1 }} />
             <span>
-              公式 <span className="mono">ccs2.ngu.ac.jp</span> へ直接接続します。
+              公式CCSへ直接接続します。
             </span>
           </div>
 

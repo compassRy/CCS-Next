@@ -151,7 +151,7 @@ export class CcsSessionClient {
         });
       } catch (err) {
         if (err?.name === 'TimeoutError' || err?.name === 'AbortError') {
-          throw new Error('CCS2サーバーからの応答がタイムアウトしました。時間をおいて再度お試しください。');
+          throw new Error('CCSサーバーからの応答がタイムアウトしました。時間をおいて再度お試しください。');
         }
         throw err;
       }
@@ -339,7 +339,7 @@ export class CcsSessionClient {
     const result = await this.fetchWithRedirects(target, { method: 'GET' });
     if (/LOGINCCS\.aspx/i.test(result.url) && result.html.includes('ctlLoginPassword')) {
       this.authenticated = false;
-      throw new Error('CCS2のセッションが期限切れになりました。再度ログインしてください。');
+      throw new Error('CCSのセッションが期限切れになりました。再度ログインしてください。');
     }
     const parsed = await this.buildEnrichedPortal(result.html, result.url);
     if (parsed.profile.name && parsed.profile.name !== this.userId) {
@@ -476,7 +476,7 @@ export class CcsSessionClient {
     const result = await this.fetchWithRedirects(resolved, { method: 'GET' });
     if (/LOGINCCS\.aspx/i.test(result.url) && result.html.includes('ctlLoginPassword')) {
       this.authenticated = false;
-      throw new Error('CCS2のセッションが期限切れになりました。再度ログインしてください。');
+      throw new Error('CCSのセッションが期限切れになりました。再度ログインしてください。');
     }
     return extractCleanDocument(result.html, result.url);
   }
@@ -504,7 +504,7 @@ export class CcsSessionClient {
 
     if (/LOGINCCS\.aspx/i.test(result.url) && result.html.includes('ctlLoginPassword')) {
       this.authenticated = false;
-      throw new Error('CCS2のセッションが期限切れになりました。再度ログインしてください。');
+      throw new Error('CCSのセッションが期限切れになりました。再度ログインしてください。');
     }
     return extractCleanDocument(result.html, result.url);
   }
@@ -1200,7 +1200,7 @@ export function extractAssignmentsFromHtml(html, pageUrl) {
     $todoContainer.find('ul.flex-list > li.flex-row:not(.flex-row-header)').each((_, rowEl) => {
       const $row = $(rowEl);
       const $courseVal = $row.find('.flex-item.todokamoku .flex-cell-value').first();
-      const courseTitle = cleanText($courseVal.text()) || 'CCS2 課題・TODO';
+      const courseTitle = cleanText($courseVal.text()) || 'CCS 課題・TODO';
       const action = extractActionFromElement($, $courseVal.find('a').first(), pageUrl);
       const category = cleanText($row.find('.flex-item.category .flex-cell-value').text());
       const startDate = cleanText($row.find('.flex-item.todostdate .flex-cell-value').text());
@@ -1262,7 +1262,7 @@ export function extractAssignmentsFromHtml(html, pageUrl) {
 
     assignments.push({
       id: `live-assign-${assignments.length + 1}`,
-      courseTitle: 'CCS2 課題・提出物',
+      courseTitle: 'CCS 課題・提出物',
       title: titleText.slice(0, 120),
       dueDate: dateMatch ? dateMatch[1] : '',
       dueLabel: dateMatch ? dateMatch[1] : '期限確認',
@@ -1718,7 +1718,7 @@ function extractNguSidebarMenuLinks($, pageUrl) {
 
 export function parsePortalPage(html, pageUrl, loginId = '') {
   const $ = cheerio.load(html);
-  const title = cleanText($('title').text()) || 'CCS2 ポータル';
+  const title = cleanText($('title').text()) || 'CCS ポータル';
 
   // Detect user name if displayed in header/welcome block
   let userName = '';
@@ -1800,7 +1800,7 @@ export function parsePortalPage(html, pageUrl, loginId = '') {
         summary: text.slice(0, 220),
         date: dateMatch ? dateMatch[1] : '新着',
         category: classifyNoticeCategory(text),
-        sender: 'CCS2 ポータル',
+        sender: 'CCS ポータル',
         unread: /未読|NEW|新着/i.test(text),
         url: action.url,
         postback: action.postback,
@@ -1871,7 +1871,7 @@ export function extractCleanDocument(html, pageUrl) {
   $('script, style, noscript, iframe, link, meta').remove();
 
   const title =
-    cleanText($('h1, h2, .page-title, .title, title').first().text()) || 'CCS2 ページ';
+    cleanText($('h1, h2, .page-title, .title, title').first().text()) || 'CCS ページ';
 
   const blocks = [];
 

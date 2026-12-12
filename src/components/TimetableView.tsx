@@ -90,7 +90,7 @@ export function TimetableView({
         <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Calendar size={17} />
-            <span style={{ fontSize: 14, fontWeight: 600 }}>CCS2 時間割ページを開く</span>
+            <span style={{ fontSize: 14, fontWeight: 600 }}>CCS 時間割ページを開く</span>
           </div>
           <p style={{ margin: 0, fontSize: 12, color: 'var(--ink-secondary)', lineHeight: 1.6 }}>
             ログイン後のポータルから検出された授業・時間割メニューを開けます。
@@ -112,7 +112,7 @@ export function TimetableView({
               ))
             ) : (
               <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
-                「メニュー」タブからすべてのCCS2ページへアクセスできます。
+                「メニュー」タブからすべてのCCSページへアクセスできます。
               </div>
             )}
             {portal.mode === 'live' && onCopyDiagnostics && (

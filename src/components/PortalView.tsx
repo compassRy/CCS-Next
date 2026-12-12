@@ -5,6 +5,7 @@ import {
   Copy,
   ExternalLink,
   LogOut,
+  MessageSquarePlus,
   Moon,
   Sun,
   Sliders,
@@ -23,6 +24,7 @@ interface PortalViewProps {
   onOpenMenuLink: (item: MenuLinkItem) => void;
   onOpenCurrentLiveDoc: () => void;
   onCopyDiagnostics?: () => void;
+  onOpenFeedback?: () => void;
   onLogout: () => void;
 }
 
@@ -35,6 +37,7 @@ export function PortalView({
   onOpenMenuLink,
   onOpenCurrentLiveDoc,
   onCopyDiagnostics,
+  onOpenFeedback,
   onLogout,
 }: PortalViewProps) {
   const groupedMenus = useMemo(() => {
@@ -170,7 +173,7 @@ export function PortalView({
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <FileCode2 size={18} />
             <div>
-              <div style={{ fontSize: 13, fontWeight: 700 }}>CCS2 トップページを開く</div>
+              <div style={{ fontSize: 13, fontWeight: 700 }}>CCS トップページを開く</div>
               <div style={{ fontSize: 11, color: 'var(--inverted-muted)', marginTop: 2 }}>
                 ポータル本文をこのまま表示
               </div>
@@ -306,9 +309,38 @@ export function PortalView({
                 <div style={{ display: 'flex', alignItems: 'center', gap: 11, textAlign: 'left' }}>
                   <Copy size={16} />
                   <div>
-                    <div style={{ fontSize: 13.5, fontWeight: 600 }}>CCS2 構造診断データをコピー</div>
+                    <div style={{ fontSize: 13.5, fontWeight: 600 }}>CCS 構造診断データをコピー</div>
                     <div style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
                       時間割や表示が崩れるときの解析用・パスワードは含まれません
+                    </div>
+                  </div>
+                </div>
+                <ChevronRight size={15} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
+              </motion.button>
+            </>
+          )}
+
+          {onOpenFeedback && (
+            <>
+              <div className="hairline" style={{ margin: '0 12px', width: 'auto' }} />
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.985 }}
+                onClick={onOpenFeedback}
+                style={{
+                  width: '100%',
+                  padding: '13px 12px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 11, textAlign: 'left' }}>
+                  <MessageSquarePlus size={16} />
+                  <div>
+                    <div style={{ fontSize: 13.5, fontWeight: 600 }}>改善案・要望を送る</div>
+                    <div style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
+                      機能追加・デザイン・不具合など
                     </div>
                   </div>
                 </div>
@@ -334,9 +366,9 @@ export function PortalView({
             <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
               <Globe size={16} />
               <div>
-                <div style={{ fontSize: 13.5, fontWeight: 600 }}>公式CCS2をブラウザで開く</div>
-                <div className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
-                  ccs2.ngu.ac.jp
+                <div style={{ fontSize: 13.5, fontWeight: 600 }}>公式CCSをブラウザで開く</div>
+                <div style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
+                  公式ポータル
                 </div>
               </div>
             </div>

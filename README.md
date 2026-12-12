@@ -1,6 +1,6 @@
-# CCS MONO — 名古屋学院大学 CCS2 モバイルクライアント
+# Vibe CCS — モバイルクライアント
 
-名古屋学院大学 CCS2 (`https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Login/LOGINCCS.aspx`) のための、白と黒を基調にしたミニマル・モノクロ PWA クライアントです。
+CCS (`https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Login/LOGINCCS.aspx`) のための、白と黒を基調にしたモバイル PWA クライアントです。
 
 ## 主な機能
 - **ミニマル・モノクロUI & ライト/ダーク切替**: 白基調デフォルト＋OLED対応のダークモード切替
@@ -52,6 +52,9 @@ npm run dev
 > **無料枠の注意点 & その他のホスティング**
 > - Render の無料プランは約15分間アクセスがないとスリープするため、スリープ後の初回アクセス時は起動に30秒ほどかかる場合があります。
 > - 同梱の `Dockerfile` を使えば、Koyeb / Railway / Fly.io などのコンテナ対応クラウドにもそのままデプロイできます。
+
+## 改善案・フィードバック通知（任意）
+アプリ内の「改善案・要望を送る」フォームから送信された内容は、Render のサーバーログ（`[VIBE-CCS FEEDBACK]`）に記録されます。Discord や Slack へリアルタイム転送したい場合は、Render の環境変数に `FEEDBACK_WEBHOOK_URL`（`https://...` の Webhook URL）を設定してください。
 
 ## スマホのホーム画面に追加（PWA）
 - **iPhone (Safari)**: 下部の共有ボタン →「ホーム画面に追加」

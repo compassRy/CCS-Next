@@ -21,7 +21,7 @@ export const PERIOD_TIMES: Record<1 | 2 | 3 | 4 | 5 | 6, { start: string; end: s
 
 export const DEMO_PORTAL_DATA: PortalPayload = {
   mode: 'demo',
-  pageTitle: '名古屋学院大学 CCS2',
+  pageTitle: 'CCS',
   fetchedAt: new Date().toISOString(),
   profile: {
     loginId: '24010842',
