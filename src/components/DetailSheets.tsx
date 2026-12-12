@@ -17,10 +17,12 @@ export function CourseDetailSheet({
   course,
   onClose,
   onNotify,
+  onOpenLive,
 }: {
   course: CourseItem | null;
   onClose: () => void;
   onNotify: (msg: string) => void;
+  onOpenLive?: (url?: string | null, postback?: PostbackAction | null) => void;
 }) {
   return (
     <BottomSheet open={Boolean(course)} onClose={onClose}>
@@ -81,32 +83,51 @@ export function CourseDetailSheet({
           </div>
 
           {/* Attendance */}
-          <div className="card" style={{ padding: 14 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 8 }}>
-              <span style={{ fontWeight: 600 }}>出席状況</span>
-              <span className="mono">
-                {course.attendedCount}/{course.totalSessions}回 ({course.attendanceRate}%)
-              </span>
+          {course.totalSessions > 0 && (
+            <div className="card" style={{ padding: 14 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 8 }}>
+                <span style={{ fontWeight: 600 }}>出席状況</span>
+                <span className="mono">
+                  {course.attendedCount}/{course.totalSessions}回 ({course.attendanceRate}%)
+                </span>
+              </div>
+              <div style={{ height: 6, borderRadius: 99, background: 'var(--bg-muted)', overflow: 'hidden' }}>
+                <motion.div
+                  initial={{ width: 0 }}
+                  animate={{ width: `${course.attendanceRate}%` }}
+                  transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+                  style={{ height: '100%', background: 'var(--ink)', borderRadius: 99 }}
+                />
+              </div>
             </div>
-            <div style={{ height: 6, borderRadius: 99, background: 'var(--bg-muted)', overflow: 'hidden' }}>
-              <motion.div
-                initial={{ width: 0 }}
-                animate={{ width: `${course.attendanceRate}%` }}
-                transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-                style={{ height: '100%', background: 'var(--ink)', borderRadius: 99 }}
-              />
-            </div>
-          </div>
+          )}
 
           {/* Syllabus Summary */}
-          <div>
-            <div className="section-title" style={{ marginBottom: 6 }}>
-              シラバス概要
+          {course.syllabusSummary && (
+            <div>
+              <div className="section-title" style={{ marginBottom: 6 }}>
+                シラバス概要
+              </div>
+              <p style={{ margin: 0, fontSize: 13, color: 'var(--ink-secondary)', lineHeight: 1.65 }}>
+                {course.syllabusSummary}
+              </p>
             </div>
-            <p style={{ margin: 0, fontSize: 13, color: 'var(--ink-secondary)', lineHeight: 1.65 }}>
-              {course.syllabusSummary}
-            </p>
-          </div>
+          )}
+
+          {(course.url || course.postback) && onOpenLive && (
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.98 }}
+              className="btn-primary"
+              onClick={() => {
+                onClose();
+                onOpenLive(course.url, course.postback);
+              }}
+            >
+              <span>CCS2 でこの授業ページを開く</span>
+              <ExternalLink size={15} />
+            </motion.button>
+          )}
 
           {/* Materials */}
           {course.materials.length > 0 && (

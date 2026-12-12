@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Calendar, ChevronRight, Grid3X3, List, MapPin, User, ExternalLink } from 'lucide-react';
-import { DAY_META, PERIOD_TIMES } from '../data/demoData';
+import { Calendar, ChevronRight, Copy, Grid3X3, List, MapPin, User, ExternalLink } from 'lucide-react';
+import { DAY_META, PERIOD_TIMES, SAT_META } from '../data/demoData';
 import type { CourseItem, DayKey, MenuLinkItem, PortalPayload } from '../types';
 
 interface TimetableViewProps {
@@ -9,6 +9,7 @@ interface TimetableViewProps {
   initialDay: DayKey;
   onSelectCourse: (course: CourseItem) => void;
   onOpenLiveLink: (url?: string | null, postback?: { eventTarget: string; eventArgument: string } | null) => void;
+  onCopyDiagnostics?: () => void;
 }
 
 export function TimetableView({
@@ -16,9 +17,17 @@ export function TimetableView({
   initialDay,
   onSelectCourse,
   onOpenLiveLink,
+  onCopyDiagnostics,
 }: TimetableViewProps) {
+  const hasSaturday = portal.courses.some((c) => c.day === 'sat');
+  const hasSixthPeriod = portal.courses.some((c) => c.period === 6);
+  const days = hasSaturday ? [...DAY_META, SAT_META] : DAY_META;
+  const periods: (1 | 2 | 3 | 4 | 5 | 6)[] = hasSixthPeriod ? [1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5];
+
   const [viewMode, setViewMode] = useState<'day' | 'week'>('day');
-  const [selectedDay, setSelectedDay] = useState<DayKey>(initialDay);
+  const [selectedDay, setSelectedDay] = useState<DayKey>(
+    initialDay === 'sat' && !hasSaturday ? 'fri' : initialDay
+  );
 
   const dayCourses = portal.courses
     .filter((c) => c.day === selectedDay)
@@ -108,6 +117,18 @@ export function TimetableView({
                 「メニュー」タブからすべてのCCS2ページへアクセスできます。
               </div>
             )}
+            {portal.mode === 'live' && onCopyDiagnostics && (
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.985 }}
+                onClick={onCopyDiagnostics}
+                className="btn-secondary"
+                style={{ justifyContent: 'space-between', padding: '0 16px', marginTop: 4 }}
+              >
+                <span>時間割が出ないとき：構造診断データをコピー</span>
+                <Copy size={14} />
+              </motion.button>
+            )}
           </div>
         </div>
       ) : (
@@ -125,7 +146,7 @@ export function TimetableView({
               <div
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: 'repeat(5, 1fr)',
+                  gridTemplateColumns: `repeat(${days.length}, 1fr)`,
                   gap: 6,
                   padding: 4,
                   borderRadius: 18,
@@ -133,7 +154,7 @@ export function TimetableView({
                   border: '1px solid var(--border)',
                 }}
               >
-                {DAY_META.map((day) => {
+                {days.map((day) => {
                   const active = selectedDay === day.key;
                   const count = portal.courses.filter((c) => c.day === day.key).length;
                   return (
@@ -195,7 +216,7 @@ export function TimetableView({
                   transition={{ duration: 0.2 }}
                   style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
                 >
-                  {([1, 2, 3, 4, 5] as const).map((period) => {
+                  {periods.map((period) => {
                     const course = dayCourses.find((c) => c.period === period);
                     const time = PERIOD_TIMES[period];
 
@@ -269,7 +290,8 @@ export function TimetableView({
 
                         <div>
                           <div className="mono" style={{ fontSize: 10, color: 'var(--ink-muted)' }}>
-                            {course.code} · {course.credits}単位
+                            {course.code}
+                            {course.credits > 0 ? ` · ${course.credits}単位` : ''}
                           </div>
                           <div
                             style={{
@@ -302,32 +324,34 @@ export function TimetableView({
                           </span>
                         </div>
 
-                        {/* Minimal Attendance Bar */}
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                          <div
-                            style={{
-                              flex: 1,
-                              height: 3,
-                              borderRadius: 99,
-                              background: 'var(--bg-muted)',
-                              overflow: 'hidden',
-                            }}
-                          >
-                            <motion.div
-                              initial={{ width: 0 }}
-                              animate={{ width: `${course.attendanceRate}%` }}
-                              transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+                        {/* Minimal Attendance Bar (only when attendance sessions exist) */}
+                        {course.totalSessions > 0 && (
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                            <div
                               style={{
-                                height: '100%',
-                                background: 'var(--ink)',
+                                flex: 1,
+                                height: 3,
                                 borderRadius: 99,
+                                background: 'var(--bg-muted)',
+                                overflow: 'hidden',
                               }}
-                            />
+                            >
+                              <motion.div
+                                initial={{ width: 0 }}
+                                animate={{ width: `${course.attendanceRate}%` }}
+                                transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+                                style={{
+                                  height: '100%',
+                                  background: 'var(--ink)',
+                                  borderRadius: 99,
+                                }}
+                              />
+                            </div>
+                            <span className="mono" style={{ fontSize: 10, color: 'var(--ink-muted)' }}>
+                              出席 {course.attendanceRate}%
+                            </span>
                           </div>
-                          <span className="mono" style={{ fontSize: 10, color: 'var(--ink-muted)' }}>
-                            出席 {course.attendanceRate}%
-                          </span>
-                        </div>
+                        )}
                       </motion.button>
                     );
                   })}
@@ -344,9 +368,9 @@ export function TimetableView({
               style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
             >
               {/* Week Header Row */}
-              <div className="week-grid">
+              <div className="week-grid" style={{ gridTemplateColumns: `28px repeat(${days.length}, 1fr)` }}>
                 <div />
-                {DAY_META.map((d) => (
+                {days.map((d) => (
                   <div
                     key={d.key}
                     style={{
@@ -362,9 +386,13 @@ export function TimetableView({
                 ))}
               </div>
 
-              {/* 5 Periods x 5 Days */}
-              {([1, 2, 3, 4, 5] as const).map((period) => (
-                <div key={period} className="week-grid">
+              {/* Periods x Days */}
+              {periods.map((period) => (
+                <div
+                  key={period}
+                  className="week-grid"
+                  style={{ gridTemplateColumns: `28px repeat(${days.length}, 1fr)` }}
+                >
                   <div
                     className="mono"
                     style={{
@@ -380,7 +408,7 @@ export function TimetableView({
                     {period}
                   </div>
 
-                  {DAY_META.map((day) => {
+                  {days.map((day) => {
                     const course = portal.courses.find((c) => c.day === day.key && c.period === period);
                     if (!course) {
                       return <div key={day.key} className="week-cell empty" />;

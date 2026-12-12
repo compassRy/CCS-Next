@@ -221,6 +221,18 @@ app.post('/api/portal/postback', async (req, res) => {
   }
 });
 
+// Sanitized structural diagnostics for live CCS2 pages (no passwords or cookies)
+app.get('/api/portal/debug', (req, res) => {
+  const found = getSession(req);
+  if (!found || !found.client.authenticated) {
+    return res.status(401).json({ error: '未ログイン状態です。' });
+  }
+  return res.json({
+    ok: true,
+    diagnostics: found.client.getDiagnosticSnapshot(),
+  });
+});
+
 // Serve built PWA in production mode
 if (fs.existsSync(DIST_DIR)) {
   app.use(

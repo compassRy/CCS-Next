@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { motion } from 'framer-motion';
 import {
   ChevronRight,
+  Copy,
   ExternalLink,
   LogOut,
   Moon,
@@ -21,6 +22,7 @@ interface PortalViewProps {
   onToggleMotion: () => void;
   onOpenMenuLink: (item: MenuLinkItem) => void;
   onOpenCurrentLiveDoc: () => void;
+  onCopyDiagnostics?: () => void;
   onLogout: () => void;
 }
 
@@ -32,6 +34,7 @@ export function PortalView({
   onToggleMotion,
   onOpenMenuLink,
   onOpenCurrentLiveDoc,
+  onCopyDiagnostics,
   onLogout,
 }: PortalViewProps) {
   const groupedMenus = useMemo(() => {
@@ -263,6 +266,35 @@ export function PortalView({
               {reducedMotion ? 'CALM' : 'DYNAMIC'}
             </span>
           </motion.button>
+
+          {portal.mode === 'live' && onCopyDiagnostics && (
+            <>
+              <div className="hairline" style={{ margin: '0 12px', width: 'auto' }} />
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.985 }}
+                onClick={onCopyDiagnostics}
+                style={{
+                  width: '100%',
+                  padding: '13px 12px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 11, textAlign: 'left' }}>
+                  <Copy size={16} />
+                  <div>
+                    <div style={{ fontSize: 13.5, fontWeight: 600 }}>CCS2 構造診断データをコピー</div>
+                    <div style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
+                      時間割や表示が崩れるときの解析用・パスワードは含まれません
+                    </div>
+                  </div>
+                </div>
+                <ChevronRight size={15} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
+              </motion.button>
+            </>
+          )}
 
           <div className="hairline" style={{ margin: '0 12px', width: 'auto' }} />
 

@@ -8,12 +8,20 @@ export const DAY_META: { key: DayKey; short: string; label: string; en: string }
   { key: 'fri', short: '金', label: '金曜日', en: 'FRI' },
 ];
 
-export const PERIOD_TIMES: Record<1 | 2 | 3 | 4 | 5, { start: string; end: string }> = {
+export const SAT_META: { key: DayKey; short: string; label: string; en: string } = {
+  key: 'sat',
+  short: '土',
+  label: '土曜日',
+  en: 'SAT',
+};
+
+export const PERIOD_TIMES: Record<1 | 2 | 3 | 4 | 5 | 6, { start: string; end: string }> = {
   1: { start: '09:00', end: '10:30' },
   2: { start: '10:40', end: '12:10' },
   3: { start: '13:00', end: '14:30' },
   4: { start: '14:40', end: '16:10' },
   5: { start: '16:20', end: '17:50' },
+  6: { start: '18:10', end: '19:40' },
 };
 
 export const DEMO_PORTAL_DATA: PortalPayload = {

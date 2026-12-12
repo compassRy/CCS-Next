@@ -1,6 +1,6 @@
 export type ThemeMode = 'light' | 'dark';
 export type AppTab = 'home' | 'timetable' | 'notices' | 'portal';
-export type DayKey = 'mon' | 'tue' | 'wed' | 'thu' | 'fri';
+export type DayKey = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat';
 
 export interface PostbackAction {
   eventTarget: string;
@@ -21,7 +21,7 @@ export interface ClassAlert {
 export interface CourseItem {
   id: string;
   day: DayKey;
-  period: 1 | 2 | 3 | 4 | 5;
+  period: 1 | 2 | 3 | 4 | 5 | 6;
   startTime: string;
   endTime: string;
   title: string;
@@ -37,6 +37,8 @@ export interface CourseItem {
   statusNote?: string;
   syllabusSummary: string;
   materials: { id: string; title: string; date: string; type: 'PDF' | 'SLIDE' | 'LINK' }[];
+  url?: string | null;
+  postback?: PostbackAction | null;
 }
 
 export interface AssignmentItem {
@@ -47,6 +49,8 @@ export interface AssignmentItem {
   dueLabel: string;
   urgent: boolean;
   completed: boolean;
+  url?: string | null;
+  postback?: PostbackAction | null;
 }
 
 export interface NoticeItem {

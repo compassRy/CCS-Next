@@ -4,6 +4,15 @@ export const CCS_ORIGIN = 'https://ccs2.ngu.ac.jp';
 export const CCS_LOGIN_URL = `${CCS_ORIGIN}/CCS2/WebSite/Portal/Login/LOGINCCS.aspx`;
 const FETCH_TIMEOUT_MS = 20_000;
 
+const NGU_PERIOD_TIMES = {
+  1: { start: '09:00', end: '10:30' },
+  2: { start: '10:45', end: '12:15' },
+  3: { start: '13:00', end: '14:30' },
+  4: { start: '14:45', end: '16:15' },
+  5: { start: '16:30', end: '18:00' },
+  6: { start: '18:10', end: '19:40' },
+};
+
 const USER_AGENT =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 
@@ -69,6 +78,8 @@ export class CcsSessionClient {
     this.authenticated = false;
     this.createdAt = Date.now();
     this.lastActiveAt = Date.now();
+    this.lastSnapshots = [];
+    this.lastParseSummary = null;
   }
 
   touch() {
@@ -105,18 +116,20 @@ export class CcsSessionClient {
     }
   }
 
-  async fetchWithRedirects(url, options = {}, maxHops = 10) {
-    let currentUrl = resolveAllowedCcsUrl(url, this.lastUrl);
+  async fetchSubresource(url, options = {}, maxHops = 10) {
+    const updateState = Boolean(options.updateState);
+    let currentUrl = resolveAllowedCcsUrl(url, options.baseUrl || this.lastUrl);
     let method = options.method || 'GET';
     let body = options.body;
     let headers = { ...(options.headers || {}) };
+    let referer = options.referer || this.lastUrl || CCS_LOGIN_URL;
 
     for (let hop = 0; hop <= maxHops; hop++) {
       const reqHeaders = {
         'User-Agent': USER_AGENT,
         Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
         'Accept-Language': 'ja,en-US;q=0.9,en;q=0.8',
-        Referer: this.lastUrl || CCS_LOGIN_URL,
+        Referer: referer,
         ...headers,
       };
       const cookieStr = this._cookieHeader();
@@ -146,13 +159,17 @@ export class CcsSessionClient {
         const location = res.headers.get('location');
         if (!location) {
           const buf = await res.arrayBuffer();
+          const ct = res.headers.get('content-type') || '';
+          const html = decodeHtmlBuffer(buf, ct);
           return {
             status: res.status,
             url: currentUrl,
-            contentType: res.headers.get('content-type') || '',
-            html: decodeHtmlBuffer(buf, res.headers.get('content-type') || ''),
+            contentType: ct,
+            html,
+            formState: extractFormState(html, currentUrl),
           };
         }
+        referer = currentUrl;
         currentUrl = resolveAllowedCcsUrl(location, currentUrl);
         // Follow 301/302/303 as GET (standard browser behavior for ASP.NET WebForms redirects)
         if (res.status !== 307 && res.status !== 308) {
@@ -166,14 +183,87 @@ export class CcsSessionClient {
       const buf = await res.arrayBuffer();
       const contentType = res.headers.get('content-type') || '';
       const html = decodeHtmlBuffer(buf, contentType);
-      this.lastUrl = currentUrl;
-      this.lastHtml = html;
-      this.lastFormState = extractFormState(html, currentUrl);
+      const formState = extractFormState(html, currentUrl);
+      if (updateState) {
+        this.lastUrl = currentUrl;
+        this.lastHtml = html;
+        this.lastFormState = formState;
+      }
       this.touch();
-      return { status: res.status, url: currentUrl, contentType, html };
+      return { status: res.status, url: currentUrl, contentType, html, formState };
     }
 
     throw new Error('リダイレクト回数が上限を超えました。');
+  }
+
+  async fetchWithRedirects(url, options = {}, maxHops = 10) {
+    return this.fetchSubresource(url, { ...options, updateState: true }, maxHops);
+  }
+
+  async submitFormAction(formState, eventTarget, eventArgument = '', refererUrl = null, extraFields = {}, updateState = false) {
+    const payload = new URLSearchParams();
+    for (const [k, v] of Object.entries(formState.hiddenFields || {})) {
+      payload.set(k, v);
+    }
+    if (typeof eventTarget === 'string' && eventTarget.startsWith('__SUBMIT__:')) {
+      const submitName = eventTarget.slice('__SUBMIT__:'.length);
+      if (submitName) {
+        payload.set(submitName, eventArgument || '');
+      }
+    } else {
+      payload.set('__EVENTTARGET', eventTarget || '');
+      payload.set('__EVENTARGUMENT', eventArgument || '');
+    }
+    for (const [k, v] of Object.entries(extraFields || {})) {
+      if (typeof v === 'string') {
+        payload.set(k, v);
+      }
+    }
+
+    return this.fetchSubresource(formState.actionUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        Origin: CCS_ORIGIN,
+        Referer: refererUrl || this.lastUrl,
+      },
+      referer: refererUrl || this.lastUrl,
+      body: payload.toString(),
+      updateState,
+    });
+  }
+
+  async fetchEmbeddedFrames(html, pageUrl, visitedUrls = new Set()) {
+    const $ = cheerio.load(html);
+    const frameUrls = [];
+    const seen = new Set();
+
+    $('frame[src], iframe[src]').each((_, el) => {
+      const src = ($(el).attr('src') || '').trim();
+      if (!src || /^(about:|javascript:|data:|mailto:|tel:)/i.test(src)) return;
+      try {
+        const resolved = resolveAllowedCcsUrl(src, pageUrl);
+        if (resolved === pageUrl || visitedUrls.has(resolved) || seen.has(resolved)) return;
+        if (/LOGINCCS\.aspx|logout/i.test(resolved)) return;
+        seen.add(resolved);
+        frameUrls.push(resolved);
+      } catch {
+        // Ignore external frames
+      }
+    });
+
+    const frames = [];
+    for (const frameUrl of frameUrls.slice(0, 6)) {
+      visitedUrls.add(frameUrl);
+      try {
+        const res = await this.fetchSubresource(frameUrl, { method: 'GET', referer: pageUrl });
+        if (/LOGINCCS\.aspx/i.test(res.url) && res.html.includes('ctlLoginPassword')) continue;
+        frames.push({ url: res.url, html: res.html, formState: res.formState });
+      } catch {
+        // One unreachable frame must not block portal parsing
+      }
+    }
+    return frames;
   }
 
   async login(loginId, password) {
@@ -231,8 +321,8 @@ export class CcsSessionClient {
     this.userId = loginId;
     this.homeUrl = result.url;
 
-    const parsed = parsePortalPage(result.html, result.url, loginId);
-    if (parsed.profile.name) {
+    const parsed = await this.buildEnrichedPortal(result.html, result.url);
+    if (parsed.profile.name && parsed.profile.name !== loginId) {
       this.userName = parsed.profile.name;
     }
     return parsed;
@@ -248,7 +338,130 @@ export class CcsSessionClient {
       this.authenticated = false;
       throw new Error('CCS2のセッションが期限切れになりました。再度ログインしてください。');
     }
-    return parsePortalPage(result.html, result.url, this.userId);
+    const parsed = await this.buildEnrichedPortal(result.html, result.url);
+    if (parsed.profile.name && parsed.profile.name !== this.userId) {
+      this.userName = parsed.profile.name;
+    }
+    return parsed;
+  }
+
+  async buildEnrichedPortal(html, pageUrl) {
+    const visited = new Set([pageUrl]);
+    const snapshots = [];
+    const linkContextMap = new Map();
+
+    const recordSnapshot = (role, url, pageHtml) => {
+      snapshots.push(extractPageStructureSummary(role, url, pageHtml));
+    };
+
+    const topFormState = extractFormState(html, pageUrl);
+    recordSnapshot('top', pageUrl, html);
+    const merged = parsePortalPage(html, pageUrl, this.userId);
+    for (const link of merged.menuLinks) {
+      linkContextMap.set(link.id, { pageUrl, formState: topFormState });
+    }
+
+    const topFrames = await this.fetchEmbeddedFrames(html, pageUrl, visited);
+    for (const frame of topFrames) {
+      recordSnapshot('frame', frame.url, frame.html);
+      const frameParsed = parsePortalPage(frame.html, frame.url, this.userId);
+      const addedLinks = mergePortalPayloads(merged, frameParsed, `frame-${snapshots.length}`);
+      for (const link of addedLinks) {
+        linkContextMap.set(link.id, { pageUrl: frame.url, formState: frame.formState });
+      }
+    }
+
+    if (merged.courses.length === 0) {
+      const candidates = pickTimetableCandidates(merged.menuLinks);
+      for (const cand of candidates) {
+        if (cand.url && visited.has(cand.url)) continue;
+        if (cand.url) visited.add(cand.url);
+
+        try {
+          let candRes = null;
+          if (cand.postback) {
+            const ctx = linkContextMap.get(cand.id);
+            if (ctx?.formState) {
+              candRes = await this.submitFormAction(
+                ctx.formState,
+                cand.postback.eventTarget,
+                cand.postback.eventArgument || '',
+                ctx.pageUrl,
+                {},
+                false
+              );
+            }
+          } else if (cand.url) {
+            candRes = await this.fetchSubresource(cand.url, { method: 'GET', referer: pageUrl });
+          }
+
+          if (!candRes) continue;
+          if (/LOGINCCS\.aspx/i.test(candRes.url) && candRes.html.includes('ctlLoginPassword')) {
+            continue;
+          }
+
+          recordSnapshot('timetable_candidate', candRes.url, candRes.html);
+          const candParsed = parsePortalPage(candRes.html, candRes.url, this.userId);
+          mergeTimetableDataIntoPortal(merged, candParsed);
+
+          if (merged.courses.length === 0) {
+            const subFrames = await this.fetchEmbeddedFrames(candRes.html, candRes.url, visited);
+            for (const subFrame of subFrames) {
+              recordSnapshot('timetable_frame', subFrame.url, subFrame.html);
+              const subParsed = parsePortalPage(subFrame.html, subFrame.url, this.userId);
+              mergeTimetableDataIntoPortal(merged, subParsed);
+            }
+          }
+
+          if (merged.courses.length > 0) break;
+        } catch {
+          // Continue to next candidate on transient subpage error
+        }
+      }
+    }
+
+    applyAlertsToCourses(merged.courses, merged.alerts);
+
+    if (merged.profile.name && merged.profile.name !== this.userId) {
+      this.userName = merged.profile.name;
+    }
+
+    this.lastParseSummary = {
+      coursesCount: merged.courses.length,
+      noticesCount: merged.notices.length,
+      alertsCount: merged.alerts.length,
+      assignmentsCount: merged.assignments.length,
+      menuLinksCount: merged.menuLinks.length,
+    };
+    this.lastSnapshots = snapshots;
+
+    return merged;
+  }
+
+  getDiagnosticSnapshot() {
+    const mask = (text) => maskPersonalText(text, this.userId, this.userName);
+    return {
+      generatedAt: new Date().toISOString(),
+      homeUrl: mask(this.homeUrl || ''),
+      lastUrl: mask(this.lastUrl || ''),
+      parseSummary: this.lastParseSummary,
+      pages: this.lastSnapshots.map((snap) => ({
+        ...snap,
+        url: mask(snap.url),
+        title: mask(snap.title),
+        frames: snap.frames.map((f) => ({ ...f, src: mask(f.src) })),
+        forms: snap.forms.map((fm) => ({ ...fm, action: mask(fm.action) })),
+        links: snap.links.map((l) => ({
+          ...l,
+          label: mask(l.label),
+          url: l.url ? mask(l.url) : null,
+        })),
+        tables: snap.tables.map((t) => ({
+          ...t,
+          sampleRows: t.sampleRows.map((row) => row.map((cell) => mask(cell))),
+        })),
+      })),
+    };
   }
 
   async fetchPage(targetUrl) {
@@ -275,27 +488,15 @@ export class CcsSessionClient {
     if (!formState) {
       throw new Error('現在のページにポストバック可能なフォームがありません。');
     }
-    const payload = new URLSearchParams();
-    for (const [k, v] of Object.entries(formState.hiddenFields)) {
-      payload.set(k, v);
-    }
-    payload.set('__EVENTTARGET', eventTarget || '');
-    payload.set('__EVENTARGUMENT', eventArgument || '');
-    for (const [k, v] of Object.entries(extraFields || {})) {
-      if (typeof v === 'string') {
-        payload.set(k, v);
-      }
-    }
 
-    const result = await this.fetchWithRedirects(formState.actionUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-        Origin: CCS_ORIGIN,
-        Referer: this.lastUrl,
-      },
-      body: payload.toString(),
-    });
+    const result = await this.submitFormAction(
+      formState,
+      eventTarget,
+      eventArgument,
+      this.lastUrl,
+      extraFields,
+      true
+    );
 
     if (/LOGINCCS\.aspx/i.test(result.url) && result.html.includes('ctlLoginPassword')) {
       this.authenticated = false;
@@ -381,6 +582,662 @@ function classifyNoticeCategory(text) {
   return 'academic';
 }
 
+function extractOnclickUrl(onclick, pageUrl) {
+  if (!onclick) return null;
+  const patterns = [
+    /(?:window\.open|location\.href\s*=|window\.location(?:\.href)?\s*=|location\.replace)\s*\(?\s*['"]([^'"]+)['"]/i,
+    /['"]([^'"]*\.aspx(?:\?[^'"]*)?)['"]/i,
+  ];
+  for (const re of patterns) {
+    const m = onclick.match(re);
+    if (!m?.[1]) continue;
+    const raw = m[1].trim();
+    if (!raw || raw.startsWith('#') || /^(?:javascript|about|mailto|tel):/i.test(raw)) continue;
+    try {
+      return resolveAllowedCcsUrl(raw, pageUrl);
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+function extractActionFromElement($, $el, pageUrl) {
+  if (!$el || !$el.length) return { url: null, postback: null, blockedExternal: false };
+  const href = ($el.attr('href') || '').trim();
+  const onclick = ($el.attr('onclick') || '').trim();
+
+  let postback = parsePostbackCall(href) || parsePostbackCall(onclick);
+  let url = null;
+  let blockedExternal = false;
+
+  if (href && !href.startsWith('#') && !/^javascript:/i.test(href)) {
+    try {
+      url = resolveAllowedCcsUrl(href, pageUrl);
+    } catch {
+      blockedExternal = true;
+    }
+  }
+
+  if (!url && !postback && onclick) {
+    url = extractOnclickUrl(onclick, pageUrl);
+  }
+
+  if (!url && !postback) {
+    const tag = ($el.get(0)?.tagName || '').toLowerCase();
+    const type = ($el.attr('type') || '').toLowerCase();
+    const name = $el.attr('name');
+    if (name && ((tag === 'input' && (type === 'submit' || type === 'image')) || (tag === 'button' && (type === 'submit' || !type)))) {
+      postback = {
+        eventTarget: `__SUBMIT__:${name}`,
+        eventArgument: $el.attr('value') ?? '',
+      };
+    }
+  }
+
+  return { url, postback, blockedExternal };
+}
+
+function extractCellLines($, cellEl) {
+  const parts = [];
+  const walk = (node) => {
+    if (!node) return;
+    if (node.type === 'text') {
+      parts.push(node.data || '');
+      return;
+    }
+    const tag = (node.tagName || '').toLowerCase();
+    if (tag === 'script' || tag === 'style' || tag === 'noscript') return;
+    if (tag === 'br') {
+      parts.push('\n');
+      return;
+    }
+    const isBlock = tag === 'div' || tag === 'p' || tag === 'li' || tag === 'tr' || /^h[1-6]$/.test(tag);
+    if (isBlock) parts.push('\n');
+    for (const child of node.children || []) {
+      walk(child);
+    }
+    if (isBlock) parts.push('\n');
+    if (tag === 'span') parts.push(' ');
+  };
+  walk(cellEl);
+  return parts
+    .join('')
+    .split(/\n+/)
+    .map((line) => cleanText(line))
+    .filter(Boolean);
+}
+
+function buildTableGrid($, $table, pageUrl) {
+  const grid = [];
+  const trs = $table.children('thead, tbody, tfoot').children('tr').add($table.children('tr'));
+  trs.each((rIdx, tr) => {
+    if (!grid[rIdx]) grid[rIdx] = [];
+    let cIdx = 0;
+    $(tr)
+      .children('th, td')
+      .each((_, cell) => {
+        while (grid[rIdx][cIdx]) cIdx++;
+        const $cell = $(cell);
+        const rowspan = Math.min(20, Math.max(1, Number.parseInt($cell.attr('rowspan') || '1', 10) || 1));
+        const colspan = Math.min(20, Math.max(1, Number.parseInt($cell.attr('colspan') || '1', 10) || 1));
+        const lines = extractCellLines($, cell);
+        const text = cleanText(lines.join(' '));
+        const anchor = $cell.find('a, input[type="button"], input[type="submit"], button').first();
+        const action = extractActionFromElement($, anchor, pageUrl);
+        const cellData = {
+          text,
+          lines,
+          isHeader: cell.tagName?.toLowerCase() === 'th',
+          url: action.url,
+          postback: action.postback,
+        };
+        for (let dr = 0; dr < rowspan; dr++) {
+          if (!grid[rIdx + dr]) grid[rIdx + dr] = [];
+          for (let dc = 0; dc < colspan; dc++) {
+            if (!grid[rIdx + dr][cIdx + dc]) {
+              grid[rIdx + dr][cIdx + dc] = { ...cellData, isSpanned: dr > 0 || dc > 0 };
+            }
+          }
+        }
+        cIdx += colspan;
+      });
+  });
+  return grid;
+}
+
+function parseDayKey(text) {
+  const t = cleanText(text);
+  if (!t || t.length > 16) return null;
+  if (/^(?:月(?:曜|曜日)?|MON(?:DAY)?)$/i.test(t) || /(?:^|[\s(])月(?:曜日?)?(?:$|[\s)])/.test(t)) return 'mon';
+  if (/^(?:火(?:曜|曜日)?|TUE(?:SDAY)?)$/i.test(t) || /(?:^|[\s(])火(?:曜日?)?(?:$|[\s)])/.test(t)) return 'tue';
+  if (/^(?:水(?:曜|曜日)?|WED(?:NESDAY)?)$/i.test(t) || /(?:^|[\s(])水(?:曜日?)?(?:$|[\s)])/.test(t)) return 'wed';
+  if (/^(?:木(?:曜|曜日)?|THU(?:RSDAY)?)$/i.test(t) || /(?:^|[\s(])木(?:曜日?)?(?:$|[\s)])/.test(t)) return 'thu';
+  if (/^(?:金(?:曜|曜日)?|FRI(?:DAY)?)$/i.test(t) || /(?:^|[\s(])金(?:曜日?)?(?:$|[\s)])/.test(t)) return 'fri';
+  if (/^(?:土(?:曜|曜日)?|SAT(?:URDAY)?)$/i.test(t) || /(?:^|[\s(])土(?:曜日?)?(?:$|[\s)])/.test(t)) return 'sat';
+  return null;
+}
+
+function normalizeFullwidthDigits(str) {
+  return (str || '')
+    .replace(/[１-６]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+    .replace(/Ⅰ/g, '1')
+    .replace(/Ⅱ/g, '2')
+    .replace(/Ⅲ/g, '3')
+    .replace(/Ⅳ/g, '4')
+    .replace(/Ⅴ/g, '5')
+    .replace(/Ⅵ/g, '6');
+}
+
+function parsePeriodNumber(text) {
+  const t = normalizeFullwidthDigits(cleanText(text));
+  if (!t || t.length > 32) return null;
+  const direct = t.match(/^(?:第)?([1-6])(?:限|時限|校時|コマ)?(?:\s|$|[\(（~～\-])/);
+  if (direct) return Number(direct[1]);
+  const timeMatch = t.match(/\b(0?[9]|1[0-8]):([0-5]\d)/);
+  if (timeMatch) {
+    const hm = `${timeMatch[1].padStart(2, '0')}:${timeMatch[2]}`;
+    if (hm.startsWith('09:')) return 1;
+    if (hm.startsWith('10:') || hm.startsWith('11:')) return 2;
+    if (hm.startsWith('13:')) return 3;
+    if (hm.startsWith('14:') || hm.startsWith('15:')) return 4;
+    if (hm.startsWith('16:') || hm.startsWith('17:')) return 5;
+    if (hm.startsWith('18:') || hm.startsWith('19:')) return 6;
+  }
+  return null;
+}
+
+const ROOM_PATTERN =
+  /(?:曙|翼|希|クライン|チャペル|体育|実習|演習|講義|教室|PC|日比野|大宝|館\s*\d*|[A-Z]?\d{3,4}[A-Z]?号?室?)/;
+
+function isEmptyCourseText(text) {
+  const t = cleanText(text);
+  if (!t) return true;
+  if (/^[-―—－×・.\s/]+$/.test(t)) return true;
+  if (/^(?:空き|空きコマ|未登録|登録なし|授業なし|履修なし|なし)$/i.test(t)) return true;
+  return false;
+}
+
+function inferCampus(room) {
+  if (/希|大宝|たいほう/.test(room)) return 'たいほう';
+  if (/日比野|ひびの/.test(room)) return 'ひびの';
+  if (/しろとり|曙|翼|クライン|チャペル/.test(room)) return 'しろとり';
+  return '名古屋キャンパス';
+}
+
+function parseCourseCellLines(rawLines, day, period, url, postback) {
+  const lines = rawLines
+    .map((l) => l.replace(/^[1-6１-６](?:限|時限|校時)\s*/, '').trim())
+    .filter((l) => l && !isEmptyCourseText(l));
+
+  if (lines.length === 0) return null;
+
+  // Split single-line packed cells if separated by '/' or '｜' or multiple spaces
+  const expandedLines = [];
+  for (const line of lines) {
+    if (lines.length === 1 && /\s{2,}|[｜|\/／]/.test(line)) {
+      for (const part of line.split(/\s{2,}|[｜|\/／]/)) {
+        const p = cleanText(part);
+        if (p) expandedLines.push(p);
+      }
+    } else {
+      expandedLines.push(line);
+    }
+  }
+
+  let code = '';
+  let credits = 2;
+  let room = '';
+  let instructor = '';
+  const remaining = [];
+
+  for (const line of expandedLines) {
+    const credMatch = line.match(/(\d+(?:\.\d+)?)\s*単位/);
+    if (credMatch) {
+      credits = Number(credMatch[1]) || 2;
+      const stripped = cleanText(line.replace(credMatch[0], ''));
+      if (!stripped) continue;
+    }
+
+    if (!code && /^[A-Z]{2,6}-?\d{2,4}[A-Z]?$/i.test(line)) {
+      code = line.toUpperCase();
+      continue;
+    }
+
+    if (remaining.length > 0 && !room && ROOM_PATTERN.test(line) && line.length <= 28) {
+      room = line.replace(/^(?:教室[:：\s]*)/, '');
+      continue;
+    }
+
+    if (
+      remaining.length > 0 &&
+      !instructor &&
+      (/(?:先生|教授|准教授|講師|担当)$/.test(line) ||
+        (/^[一-龥ぁ-んァ-ヶーA-Za-z.\s]{2,16}$/.test(line) && !ROOM_PATTERN.test(line) && !/\d/.test(line)))
+    ) {
+      instructor = line.replace(/^(?:担当[:：\s]*)/, '').replace(/(?:先生|教授|准教授|講師)$/, '').trim() || line;
+      continue;
+    }
+
+    remaining.push(line);
+  }
+
+  let title = remaining[0] || expandedLines[0];
+  if (!title || isEmptyCourseText(title)) return null;
+
+  // If still single line like "現代社会学 佐藤 曙201", extract trailing room/instructor
+  if (expandedLines.length === 1 && /\s+/.test(title)) {
+    const tokens = title.split(/\s+/);
+    if (tokens.length >= 2 && ROOM_PATTERN.test(tokens[tokens.length - 1])) {
+      room = tokens.pop() || room;
+      if (tokens.length >= 2 && !/\d/.test(tokens[tokens.length - 1]) && tokens[tokens.length - 1].length <= 10) {
+        instructor = tokens.pop() || instructor;
+      }
+      title = tokens.join(' ');
+    }
+  }
+
+  title = title.replace(/^(?:科目名[:：\s]*)/, '').trim();
+  if (!title || isEmptyCourseText(title) || parseDayKey(title) || parsePeriodNumber(title) !== null) {
+    return null;
+  }
+
+  const times = NGU_PERIOD_TIMES[period] || NGU_PERIOD_TIMES[1];
+  return {
+    id: `live-${day}-${period}-${title.slice(0, 24)}`,
+    day,
+    period,
+    startTime: times.start,
+    endTime: times.end,
+    title: title.slice(0, 80),
+    code: code || `CCS-${day.toUpperCase()}${period}`,
+    instructor: instructor || '担当教員',
+    campus: inferCampus(room),
+    room: room || '教室未定',
+    credits,
+    attendanceRate: 0,
+    attendedCount: 0,
+    totalSessions: 0,
+    status: 'normal',
+    syllabusSummary: '',
+    materials: [],
+    url: url || null,
+    postback: postback || null,
+  };
+}
+
+export function extractCoursesFromHtml(html, pageUrl) {
+  const $ = cheerio.load(html);
+  const courses = [];
+  const seen = new Set();
+
+  const pushCourse = (course) => {
+    if (!course) return;
+    const key = `${course.day}|${course.period}|${course.title}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    courses.push(course);
+  };
+
+  // Strategy 1 & 2: Innermost data tables (standard & transposed weekly grids)
+  $('table').each((_, tbl) => {
+    const $tbl = $(tbl);
+    if ($tbl.find('table').length > 0) return;
+    const grid = buildTableGrid($, $tbl, pageUrl);
+    if (grid.length < 2) return;
+
+    // Strategy 1: Header row has weekdays (mon..sat), rows have periods (1..6)
+    let foundInTable = 0;
+    for (let hr = 0; hr < Math.min(3, grid.length); hr++) {
+      const dayCols = new Map();
+      const row = grid[hr] || [];
+      for (let c = 0; c < row.length; c++) {
+        const day = parseDayKey(row[c]?.text || '');
+        if (day && !Array.from(dayCols.values()).includes(day)) {
+          dayCols.set(c, day);
+        }
+      }
+      if (dayCols.size < 3) continue;
+
+      for (let r = hr + 1; r < grid.length; r++) {
+        const dataRow = grid[r] || [];
+        let period = null;
+        for (let lc = 0; lc < Math.min(2, dataRow.length); lc++) {
+          if (dayCols.has(lc)) continue;
+          period = parsePeriodNumber(dataRow[lc]?.text || '');
+          if (period) break;
+        }
+        if (!period) continue;
+
+        for (const [colIdx, day] of dayCols.entries()) {
+          const cell = dataRow[colIdx];
+          if (!cell || cell.isSpanned || isEmptyCourseText(cell.text)) continue;
+          const course = parseCourseCellLines(cell.lines, day, period, cell.url, cell.postback);
+          if (course) {
+            pushCourse(course);
+            foundInTable++;
+          }
+        }
+      }
+      if (foundInTable > 0) break;
+    }
+
+    if (foundInTable > 0) return;
+
+    // Strategy 2: Transposed grid (header row has periods 1..6, rows have weekdays mon..sat)
+    for (let hr = 0; hr < Math.min(3, grid.length); hr++) {
+      const periodCols = new Map();
+      const row = grid[hr] || [];
+      for (let c = 0; c < row.length; c++) {
+        const p = parsePeriodNumber(row[c]?.text || '');
+        if (p && !Array.from(periodCols.values()).includes(p)) {
+          periodCols.set(c, p);
+        }
+      }
+      if (periodCols.size < 3) continue;
+
+      for (let r = hr + 1; r < grid.length; r++) {
+        const dataRow = grid[r] || [];
+        let day = null;
+        for (let lc = 0; lc < Math.min(2, dataRow.length); lc++) {
+          if (periodCols.has(lc)) continue;
+          day = parseDayKey(dataRow[lc]?.text || '');
+          if (day) break;
+        }
+        if (!day) continue;
+
+        for (const [colIdx, period] of periodCols.entries()) {
+          const cell = dataRow[colIdx];
+          if (!cell || cell.isSpanned || isEmptyCourseText(cell.text)) continue;
+          const course = parseCourseCellLines(cell.lines, day, period, cell.url, cell.postback);
+          if (course) {
+            pushCourse(course);
+          }
+        }
+      }
+      if (courses.length > 0) break;
+    }
+  });
+
+  // Strategy 3: List/row fallback (e.g. "月1限 現代社会学 曙201")
+  if (courses.length === 0) {
+    const dayMap = { 月: 'mon', 火: 'tue', 水: 'wed', 木: 'thu', 金: 'fri', 土: 'sat' };
+    $('tr, li').each((_, el) => {
+      const $el = $(el);
+      if ($el.find('table').length > 0) return;
+      const text = cleanText($el.text());
+      if (text.length < 6 || text.length > 220) return;
+      const m = text.match(/([月火水木金土])(?:曜日?)?\s*[・･\/\-]?\s*([1-6１-６])(?:限|時限|校時)/);
+      if (!m) return;
+      const day = dayMap[m[1]];
+      const period = Number(normalizeFullwidthDigits(m[2]));
+      if (!day || !period) return;
+      const anchor = $el.find('a').first();
+      const action = extractActionFromElement($, anchor, pageUrl);
+      const rest = cleanText(text.replace(m[0], ''));
+      if (!rest) return;
+      const lines = extractCellLines($, el)
+        .map((l) => cleanText(l.replace(m[0], '')))
+        .filter(Boolean);
+      const course = parseCourseCellLines(
+        lines.length > 0 ? lines : [rest],
+        day,
+        period,
+        action.url,
+        action.postback
+      );
+      if (course) pushCourse(course);
+    });
+  }
+
+  return courses;
+}
+
+export function extractAssignmentsFromHtml(html, pageUrl) {
+  const $ = cheerio.load(html);
+  const assignments = [];
+  const seen = new Set();
+
+  $('tr, li, dl').each((_, el) => {
+    const $el = $(el);
+    if ($el.find('table').length > 0) return;
+    const text = cleanText($el.text());
+    if (text.length < 8 || text.length > 280) return;
+    if (!/課題|レポート|小テスト|アンケート|提出|締切|期限/.test(text)) return;
+
+    const dateMatch = text.match(/(20\d{2}[\/.-]\d{1,2}[\/.-]\d{1,2}(?:\s+\d{1,2}:\d{2})?|\d{1,2}[\/月]\d{1,2}日?(?:\s+\d{1,2}:\d{2})?)/);
+    const anchor = $el.find('a, input[type="submit"], button').first();
+    const action = extractActionFromElement($, anchor, pageUrl);
+    if (!dateMatch && !action.url && !action.postback) return;
+
+    const anchorText = cleanText(anchor.text() || anchor.attr('value'));
+    const titleText =
+      anchorText && anchorText.length >= 4
+        ? anchorText
+        : cleanText(text.replace(dateMatch?.[0] || '', ''));
+    if (!titleText || titleText.length < 4 || seen.has(titleText)) return;
+    seen.add(titleText);
+
+    assignments.push({
+      id: `live-assign-${assignments.length + 1}`,
+      courseTitle: 'CCS2 課題・提出物',
+      title: titleText.slice(0, 120),
+      dueDate: dateMatch ? dateMatch[1] : '',
+      dueLabel: dateMatch ? dateMatch[1] : '期限確認',
+      urgent: /本日|今日|明日|締切|緊急|未提出/.test(text),
+      completed: false,
+      url: action.url,
+      postback: action.postback,
+    });
+  });
+
+  return assignments.slice(0, 30);
+}
+
+export function applyAlertsToCourses(courses, alerts) {
+  if (!Array.isArray(courses) || !Array.isArray(alerts) || courses.length === 0 || alerts.length === 0) {
+    return;
+  }
+  for (const alert of alerts) {
+    if (alert.type !== 'cancel' && alert.type !== 'room') continue;
+    for (const course of courses) {
+      if (!course.title || course.title.length < 2) continue;
+      const matchesTitle =
+        alert.course.includes(course.title) ||
+        alert.detail.includes(course.title) ||
+        course.title.includes(alert.course);
+      if (matchesTitle) {
+        course.status = alert.type === 'cancel' ? 'cancelled' : 'room_changed';
+        course.statusNote = alert.detail;
+      }
+    }
+  }
+}
+
+function mergePortalPayloads(target, source, idPrefix) {
+  const addedLinks = [];
+  if (source.profile?.name && source.profile.name !== source.profile.loginId && target.profile.name === target.profile.loginId) {
+    target.profile.name = source.profile.name;
+  }
+
+  const seenLinkKeys = new Set(
+    target.menuLinks.map((l) => `${l.label}|${l.url || ''}|${l.postback?.eventTarget || ''}`)
+  );
+  for (const link of source.menuLinks || []) {
+    const key = `${link.label}|${link.url || ''}|${link.postback?.eventTarget || ''}`;
+    if (seenLinkKeys.has(key)) continue;
+    seenLinkKeys.add(key);
+    const remapped = { ...link, id: `${idPrefix}-${link.id}` };
+    if (target.menuLinks.length < 100) {
+      target.menuLinks.push(remapped);
+      addedLinks.push(remapped);
+    }
+  }
+
+  mergeTimetableDataIntoPortal(target, source);
+
+  if (source.cleanDocument && target.cleanDocument) {
+    const seenBlocks = new Set(target.cleanDocument.blocks.map((b) => b.text));
+    for (const b of source.cleanDocument.blocks || []) {
+      if (!seenBlocks.has(b.text) && target.cleanDocument.blocks.length < 80) {
+        seenBlocks.add(b.text);
+        target.cleanDocument.blocks.push(b);
+      }
+    }
+    for (const t of source.cleanDocument.tables || []) {
+      if (target.cleanDocument.tables.length < 16) {
+        target.cleanDocument.tables.push(t);
+      }
+    }
+    const seenActions = new Set(
+      target.cleanDocument.actions.map((a) => `${a.label}|${a.url || ''}|${a.postback?.eventTarget || ''}`)
+    );
+    for (const a of source.cleanDocument.actions || []) {
+      const key = `${a.label}|${a.url || ''}|${a.postback?.eventTarget || ''}`;
+      if (!seenActions.has(key) && target.cleanDocument.actions.length < 60) {
+        seenActions.add(key);
+        target.cleanDocument.actions.push(a);
+      }
+    }
+  }
+
+  return addedLinks;
+}
+
+function mergeTimetableDataIntoPortal(target, source) {
+  const seenCourses = new Set(target.courses.map((c) => `${c.day}|${c.period}|${c.title}`));
+  for (const course of source.courses || []) {
+    const key = `${course.day}|${course.period}|${course.title}`;
+    if (seenCourses.has(key)) continue;
+    seenCourses.add(key);
+    target.courses.push(course);
+  }
+
+  const seenNotices = new Set(target.notices.map((n) => n.title));
+  for (const notice of source.notices || []) {
+    if (seenNotices.has(notice.title) || target.notices.length >= 40) continue;
+    seenNotices.add(notice.title);
+    target.notices.push({ ...notice, id: `live-notice-${target.notices.length + 1}` });
+  }
+
+  const seenAlerts = new Set(target.alerts.map((a) => `${a.course}|${a.detail}`));
+  for (const alert of source.alerts || []) {
+    const key = `${alert.course}|${alert.detail}`;
+    if (seenAlerts.has(key) || target.alerts.length >= 8) continue;
+    seenAlerts.add(key);
+    target.alerts.push({ ...alert, id: `live-alert-${target.alerts.length + 1}` });
+  }
+
+  const seenAssignments = new Set(target.assignments.map((a) => a.title));
+  for (const assign of source.assignments || []) {
+    if (seenAssignments.has(assign.title) || target.assignments.length >= 30) continue;
+    seenAssignments.add(assign.title);
+    target.assignments.push({ ...assign, id: `live-assign-${target.assignments.length + 1}` });
+  }
+}
+
+function pickTimetableCandidates(menuLinks) {
+  const scored = [];
+  for (const link of menuLinks || []) {
+    const label = link.label || '';
+    const url = link.url || '';
+    let score = 0;
+    if (/My時間割|マイ時間割|個人時間割|時間割表|時間割/.test(label) && !/検索|シラバス検索|変更/.test(label)) {
+      score = 100;
+    } else if (/スケジュール|履修確認|履修状況/.test(label) || /timetable|jikanwari|schedule|rishu/i.test(url)) {
+      score = 60;
+    }
+    if (score > 0) {
+      scored.push({ link, score });
+    }
+  }
+  scored.sort((a, b) => b.score - a.score);
+  return scored.slice(0, 2).map((s) => s.link);
+}
+
+function maskPersonalText(text, userId, userName) {
+  let out = String(text || '');
+  if (userId && userId.length >= 2) {
+    out = out.split(userId).join('[USER_ID]');
+  }
+  if (userName && userName.length >= 2) {
+    out = out.split(userName).join('[USER_NAME]');
+  }
+  return out;
+}
+
+function extractPageStructureSummary(role, pageUrl, html) {
+  const $ = cheerio.load(html || '');
+  const title = cleanText($('title').text()).slice(0, 80);
+
+  const frames = [];
+  $('frame[src], iframe[src]').each((_, el) => {
+    if (frames.length >= 10) return;
+    frames.push({
+      tag: el.tagName?.toLowerCase() || 'frame',
+      id: $(el).attr('id') || '',
+      name: $(el).attr('name') || '',
+      src: ($(el).attr('src') || '').slice(0, 180),
+    });
+  });
+
+  const forms = [];
+  $('form').each((_, el) => {
+    if (forms.length >= 5) return;
+    const $f = $(el);
+    forms.push({
+      id: $f.attr('id') || '',
+      action: ($f.attr('action') || '').slice(0, 180),
+      hiddenFieldCount: $f.find('input[type="hidden"]').length,
+    });
+  });
+
+  const links = [];
+  $('a, input[type="button"], input[type="submit"], button').each((_, el) => {
+    if (links.length >= 40) return;
+    const $el = $(el);
+    const label = cleanText($el.text() || $el.attr('value') || $el.attr('title') || $el.find('img').attr('alt'));
+    if (!label) return;
+    const action = extractActionFromElement($, $el, pageUrl);
+    if (!action.url && !action.postback) return;
+    links.push({
+      label: label.slice(0, 48),
+      url: action.url ? action.url.slice(0, 160) : null,
+      hasPostback: Boolean(action.postback),
+      postbackTarget: action.postback ? action.postback.eventTarget.slice(0, 60) : null,
+    });
+  });
+
+  const tables = [];
+  $('table').each((_, tbl) => {
+    if (tables.length >= 15) return;
+    const $tbl = $(tbl);
+    if ($tbl.find('table').length > 0) return;
+    const grid = buildTableGrid($, $tbl, pageUrl);
+    if (grid.length === 0) return;
+    const colCount = grid.reduce((max, r) => Math.max(max, r.length), 0);
+    const sampleRows = grid.slice(0, 4).map((r) => r.slice(0, 8).map((c) => (c?.text || '').slice(0, 32)));
+    tables.push({
+      id: $tbl.attr('id') || '',
+      className: ($tbl.attr('class') || '').slice(0, 60),
+      rowCount: grid.length,
+      colCount,
+      sampleRows,
+    });
+  });
+
+  return {
+    role,
+    url: pageUrl,
+    title,
+    htmlLength: (html || '').length,
+    frames,
+    forms,
+    links,
+    tables,
+  };
+}
+
 export function parsePortalPage(html, pageUrl, loginId = '') {
   const $ = cheerio.load(html);
   const title = cleanText($('title').text()) || '名古屋学院大学 CCS2';
@@ -402,31 +1259,18 @@ export function parsePortalPage(html, pageUrl, loginId = '') {
     const label = cleanText($el.text() || $el.attr('value') || $el.attr('title') || $el.find('img').attr('alt'));
     if (!label || label.length > 80) return;
 
-    const href = $el.attr('href') || '';
-    const onclick = $el.attr('onclick') || '';
-    const postback = parsePostbackCall(href) || parsePostbackCall(onclick);
+    const action = extractActionFromElement($, $el, pageUrl);
+    if (action.blockedExternal || (!action.url && !action.postback)) return;
 
-    let resolvedUrl = null;
-    if (href && !href.startsWith('#') && !/^javascript:/i.test(href)) {
-      try {
-        resolvedUrl = resolveAllowedCcsUrl(href, pageUrl);
-      } catch {
-        // Ignore external non-CCS links from proxy navigation, keep separately if needed
-        return;
-      }
-    }
-
-    if (!resolvedUrl && !postback) return;
-
-    const key = `${label}|${resolvedUrl || ''}|${postback?.eventTarget || ''}`;
+    const key = `${label}|${action.url || ''}|${action.postback?.eventTarget || ''}`;
     if (seenLinkKeys.has(key)) return;
     seenLinkKeys.add(key);
 
     menuLinks.push({
       id: `link-${menuLinks.length + 1}`,
       label,
-      url: resolvedUrl,
-      postback,
+      url: action.url,
+      postback: action.postback,
       section: detectMenuSection(label),
     });
   });
@@ -453,17 +1297,7 @@ export function parsePortalPage(html, pageUrl, loginId = '') {
     if (!titleText || titleText.length < 4 || seenNotices.has(titleText)) return;
     seenNotices.add(titleText);
 
-    const href = anchor.attr('href') || '';
-    const onclick = anchor.attr('onclick') || '';
-    const postback = parsePostbackCall(href) || parsePostbackCall(onclick);
-    let url = null;
-    if (href && !href.startsWith('#') && !/^javascript:/i.test(href)) {
-      try {
-        url = resolveAllowedCcsUrl(href, pageUrl);
-      } catch {
-        url = null;
-      }
-    }
+    const action = extractActionFromElement($, anchor, pageUrl);
 
     notices.push({
       id: `live-notice-${notices.length + 1}`,
@@ -473,8 +1307,8 @@ export function parsePortalPage(html, pageUrl, loginId = '') {
       category: classifyNoticeCategory(text),
       sender: 'CCS2 ポータル',
       unread: /未読|NEW|新着/i.test(text),
-      url,
-      postback,
+      url: action.url,
+      postback: action.postback,
     });
   });
 
@@ -492,6 +1326,10 @@ export function parsePortalPage(html, pageUrl, loginId = '') {
       postback: n.postback,
     }));
 
+  const courses = extractCoursesFromHtml(html, pageUrl);
+  const assignments = extractAssignmentsFromHtml(html, pageUrl);
+  applyAlertsToCourses(courses, alerts);
+
   // Clean reader view of the current portal page
   const cleanDocument = extractCleanDocument(html, pageUrl);
 
@@ -506,6 +1344,8 @@ export function parsePortalPage(html, pageUrl, loginId = '') {
       campus: '名古屋学院大学',
       department: 'CCS2 ライブ接続中',
     },
+    courses,
+    assignments,
     menuLinks: menuLinks.slice(0, 80),
     notices: notices.slice(0, 40),
     alerts,
@@ -557,23 +1397,13 @@ export function extractCleanDocument(html, pageUrl) {
         .find('th, td')
         .each((___, cell) => {
           const $cell = $(cell);
-          const a = $cell.find('a').first();
-          const href = a.attr('href') || '';
-          const onclick = a.attr('onclick') || '';
-          const postback = parsePostbackCall(href) || parsePostbackCall(onclick);
-          let url = null;
-          if (href && !href.startsWith('#') && !/^javascript:/i.test(href)) {
-            try {
-              url = resolveAllowedCcsUrl(href, pageUrl);
-            } catch {
-              url = null;
-            }
-          }
+          const a = $cell.find('a, input[type="button"], input[type="submit"], button').first();
+          const action = extractActionFromElement($, a, pageUrl);
           cells.push({
             text: cleanText($cell.text()),
             isHeader: cell.tagName?.toLowerCase() === 'th',
-            url,
-            postback,
+            url: action.url,
+            postback: action.postback,
           });
         });
       if (cells.some((c) => c.text.length > 0)) {
@@ -592,22 +1422,12 @@ export function extractCleanDocument(html, pageUrl) {
     const $el = $(el);
     const label = cleanText($el.text() || $el.attr('value') || $el.attr('title'));
     if (!label || label.length > 80) return;
-    const href = $el.attr('href') || '';
-    const onclick = $el.attr('onclick') || '';
-    const postback = parsePostbackCall(href) || parsePostbackCall(onclick);
-    let url = null;
-    if (href && !href.startsWith('#') && !/^javascript:/i.test(href)) {
-      try {
-        url = resolveAllowedCcsUrl(href, pageUrl);
-      } catch {
-        return;
-      }
-    }
-    if (!url && !postback) return;
-    const key = `${label}|${url || ''}|${postback?.eventTarget || ''}`;
+    const action = extractActionFromElement($, $el, pageUrl);
+    if (action.blockedExternal || (!action.url && !action.postback)) return;
+    const key = `${label}|${action.url || ''}|${action.postback?.eventTarget || ''}`;
     if (seen.has(key)) return;
     seen.add(key);
-    actions.push({ label, url, postback });
+    actions.push({ label, url: action.url, postback: action.postback });
   });
 
   // Deduplicate consecutive identical text blocks

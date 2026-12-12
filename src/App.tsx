@@ -50,11 +50,15 @@ function normalizeLivePayload(raw: Record<string, unknown>): PortalPayload {
       name: profile.name || profile.loginId || '学生',
       campus: profile.campus || '名古屋学院大学',
       department: profile.department || 'CCS2 ライブ接続中',
+      year: profile.year,
+      gpa: profile.gpa,
+      earnedCredits: profile.earnedCredits,
+      requiredCredits: profile.requiredCredits,
     },
-    courses: [],
+    courses: Array.isArray(raw.courses) ? (raw.courses as PortalPayload['courses']) : [],
     alerts: Array.isArray(raw.alerts) ? (raw.alerts as PortalPayload['alerts']) : [],
     notices: Array.isArray(raw.notices) ? (raw.notices as PortalPayload['notices']) : [],
-    assignments: [],
+    assignments: Array.isArray(raw.assignments) ? (raw.assignments as PortalPayload['assignments']) : [],
     menuLinks: Array.isArray(raw.menuLinks) ? (raw.menuLinks as PortalPayload['menuLinks']) : [],
     cleanDocument: (raw.cleanDocument as CleanDocument | null) || null,
   };
@@ -288,6 +292,32 @@ export function App() {
     showToast(`「${item.label}」は実CCS2ログイン後に利用できます`);
   };
 
+  const handleCopyDiagnostics = async () => {
+    try {
+      const res = await fetch('/api/portal/debug');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.diagnostics) {
+        throw new Error(data.error || '診断データの取得に失敗しました');
+      }
+      const text = JSON.stringify(data.diagnostics, null, 2);
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      showToast('構造診断データをコピーしました');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'コピーに失敗しました');
+    }
+  };
+
   const todayKey = getTodayDayKey();
   const unreadNoticeCount = portal ? portal.notices.filter((n) => n.unread).length : 0;
   const currentReaderDoc = readerHistory.length > 0 ? readerHistory[readerHistory.length - 1] : null;
@@ -427,6 +457,7 @@ export function App() {
                         initialDay={todayKey}
                         onSelectCourse={setSelectedCourse}
                         onOpenLiveLink={handleOpenLiveLink}
+                        onCopyDiagnostics={handleCopyDiagnostics}
                       />
                     </motion.div>
                   )}
@@ -468,6 +499,7 @@ export function App() {
                             setReaderOpen(true);
                           }
                         }}
+                        onCopyDiagnostics={handleCopyDiagnostics}
                         onLogout={handleLogout}
                       />
                     </motion.div>
@@ -509,6 +541,7 @@ export function App() {
                 course={selectedCourse}
                 onClose={() => setSelectedCourse(null)}
                 onNotify={showToast}
+                onOpenLive={handleOpenLiveLink}
               />
 
               <NoticeDetailSheet
