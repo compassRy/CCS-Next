@@ -298,6 +298,31 @@ app.get('/api/messages/detail', async (req, res) => {
   }
 });
 
+// Fetch clean structured CCS course page detail (JP03001.aspx)
+app.get('/api/courses/detail', async (req, res) => {
+  const found = getSession(req);
+  if (!found || !found.client.authenticated) {
+    return res.status(401).json({ error: '未ログイン状態です。' });
+  }
+  const url = typeof req.query.url === 'string' ? req.query.url.trim() : '';
+  if (!url) {
+    return res.status(400).json({ error: 'URLパラメータが必要です。' });
+  }
+
+  try {
+    const detail = await found.client.fetchCourseDetail(url);
+    return res.json({ ok: true, detail });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : '授業ページの取得に失敗しました。';
+    if (!found.client.authenticated) {
+      sessions.delete(found.sid);
+      clearSessionCookie(req, res);
+      return res.status(401).json({ error: message });
+    }
+    return res.status(502).json({ error: message });
+  }
+});
+
 // Authenticated file proxy for CCS attachments on ccs2.ngu.ac.jp
 app.get('/api/portal/download', async (req, res) => {
   const found = getSession(req);

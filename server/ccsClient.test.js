@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   CcsSessionClient,
   extractCoursesFromHtml,
+  parseCourseDetailPage,
   parseMessageDetailPage,
   parseMessagesListPage,
   parsePortalPage,
@@ -682,4 +683,178 @@ test('parseMessageDetailPage parses TP10011 body newlines, attachments, links, r
   assert.equal(inq.status, '終了');
   assert.equal(inq.body, '体調不良のため欠席します。\n確認しました。');
   assert.equal(inq.replyUrl, 'https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Top/TP10122.aspx?soudan_seq=4401');
+});
+
+test('parseCourseDetailPage extracts JP03001 header, attendance, tasks, materials, themes, textbooks, and staff accurately', () => {
+  const courseUrl = 'https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Jugyo/JP03001.aspx?jugyou_id=78042';
+  const html = `
+    <html><body>
+      <span id="ctl00_ContentMain_ctlJugyouTitle">木3限 データ表現演習</span>
+      <span id="ctl00_ContentMain_ctlKamokuNo">科目ナンバー【ＧＤ１３０７】</span>
+      <table id="ctl00_ContentMain_ctlTblJugyoInfos">
+        <tr><th>年度</th><td>2026</td><th>学期</th><td>秋</td><th>教室</th><td>希７０２</td></tr>
+      </table>
+      <a id="ctl00_ContentMain_ctlLinkSlbsConfirm" href="SL01002.aspx?jugyou_id=78042">シラバス参照</a>
+      <a id="ctl00_ContentMain_ctlLinkRenraku" href="JP03101.aspx?jugyou_id=78042">連絡BOX詳細</a>
+      <a id="ctl00_ContentMain_ctlLinkReport" href="JP24001.aspx?jugyou_id=78042">一覧画面</a>
+      <a id="ctl00_ContentMain_ctlLinkEnquete" href="JP22001.aspx?jugyou_id=78042&amp;eqkbn=1">一覧画面</a>
+      <a id="ctl00_ContentMain_ctlLinkJugyouRikaido" href="JP22001.aspx?jugyou_id=78042&amp;eqkbn=2">一覧画面</a>
+      <a id="ctl00_ContentMain_ctlLinkTest" href="../Top/TP21002.aspx?jugyou_id=78042">一覧画面</a>
+
+      <table id="ctl00_ContentMain_ctlGridSyussekiCard">
+        <tr><th>出席日</th><th></th></tr>
+        <tr><td class="syussekidate">12/07</td><td><span>○</span></td></tr>
+        <tr><td class="syussekidate">11/30</td><td><span>▲</span></td></tr>
+        <tr><td class="syussekidate">11/23</td><td><span>-</span></td></tr>
+      </table>
+
+      <div id="ctl00_ContentMain_ctlPanelReport">
+        <ul class="flex-list">
+          <li class="flex-row flex-row-header"></li>
+          <li class="flex-row">
+            <div class="flex-item title"><div class="flex-cell-title">タイトル<a href="?sort=title"></a></div><div class="flex-cell-value">13予習課題</div></div>
+            <div class="flex-item st_datetime"><div class="flex-cell-value">2026/12/10 16:09</div></div>
+            <div class="flex-item states"><div class="flex-cell-value">受付中</div></div>
+            <div class="flex-item ed_datetime"><div class="flex-cell-value">2026/12/14 22:00</div></div>
+            <div class="flex-item teisyutulink"><div class="flex-cell-title">操作<a href="?sort=op"></a></div><div class="flex-cell-value"><a href="JP24002.aspx?jugyou_id=78042&amp;reseq=38">提出する</a></div></div>
+            <div class="flex-item gaans nonreport"><div class="flex-cell-value">未</div></div>
+          </li>
+        </ul>
+      </div>
+
+      <div id="ctl00_ContentMain_ctlPanelEnquete">
+        <ul class="flex-list">
+          <li class="flex-row flex-row-header"></li>
+          <li class="flex-row">
+            <div class="flex-item title"><div class="flex-cell-value">1210振り返り</div></div>
+            <div class="flex-item st_date"><div class="flex-cell-value">2026/12/10 10:21</div></div>
+            <div class="flex-item states"><div class="flex-cell-value">締切</div></div>
+            <div class="flex-item ed_date"><div class="flex-cell-value">2026/12/10 14:30</div></div>
+            <div class="flex-item teisyutulink"><div class="flex-cell-value"><a href="JP22002.aspx?jugyou_id=78042&amp;eqkbn=1&amp;eqseq=23">参照する</a></div></div>
+            <div class="flex-item gaans"><div class="flex-cell-value">済</div></div>
+          </li>
+        </ul>
+      </div>
+
+      <div id="ctl00_ContentMain_ctlPanelTest">
+        <ul class="flex-list">
+          <li class="flex-row flex-row-header"></li>
+          <li class="flex-row">
+            <div class="flex-item title"><div class="flex-cell-value">中間小テスト</div></div>
+            <div class="flex-item st_datetime"><div class="flex-cell-value">2026/12/03 13:05</div></div>
+            <div class="flex-item open_status_name"><div class="flex-cell-value">締切</div></div>
+            <div class="flex-item time_limit"><div class="flex-cell-value">10分</div></div>
+            <div class="flex-item setumon_cnt"><div class="flex-cell-value">10問</div></div>
+            <div class="flex-item detail_link"><div class="flex-cell-value"><a href="../Top/TP21003.aspx?compe_seq=23981">参照する</a></div></div>
+            <div class="flex-item answer_status"><div class="flex-cell-value">済</div></div>
+          </li>
+        </ul>
+      </div>
+
+      <div id="ctl00_ContentMain_CtlPanelTextDownloadContents">
+        <table class="TextDownloadTable">
+          <tr>
+            <td class="filename">
+              <span class="mark">┣</span>
+              <a href="https://ccs2.ngu.ac.jp/CCS2/WebSite/Storage/?key=file1&amp;download=1">
+                <img src="../../../Common/Images/Service/Icons/file-icon.png" /><span>第13回資料</span>
+              </a>
+              <span>（sample13.xlsx）</span>
+            </td>
+            <td class="TextDownloadExplanation"><span>演習用の元データです。</span></td>
+            <td class="TextDownloadOpenDate"><span>12/10公開</span></td>
+          </tr>
+          <tr>
+            <td class="filename">
+              <span class="mark">┗</span>
+              <a href="https://forms.example.edu/eval">
+                <img src="../../../Common/Images/Service/Icons/link-icon.png" /><span>スピーチ評価フォーム</span>
+              </a>
+            </td>
+            <td class="TextDownloadExplanation"><span>フォームから評価してください。</span></td>
+            <td class="TextDownloadOpenDate"><span>11/30公開</span></td>
+          </tr>
+        </table>
+      </div>
+
+      <div id="ctl00_ContentMain_CtlPanelFreeFolderContents">
+        <table class="TextDownloadTable">
+          <tr>
+            <td class="filename">
+              <span class="mark">┗</span>
+              <a href="https://ccs2.ngu.ac.jp/CCS2/WebSite/Storage/?key=free1&amp;download=1">
+                <img src="../../../Common/Images/Service/Icons/file-icon.png" /><span>ガイダンス資料</span>
+              </a>
+              <span>（guidance.pdf）</span>
+            </td>
+            <td class="TextDownloadExplanation"><span>初回配布資料です。</span></td>
+            <td class="TextDownloadUser"><span>山田 太郎</span></td>
+          </tr>
+        </table>
+      </div>
+
+      <ol id="ctl00_ContentMain_themelist" class="clearfix">
+        <li>1回ガイダンス</li>
+        <li>2回データ集計と可視化</li>
+      </ol>
+
+      <table id="ctl00_ContentMain_ctlGridSyoseki">
+        <tr><td class="tname">教科書</td><td>『データ表現入門』</td></tr>
+        <tr><td class="tname" rowspan="2">参考書</td><td>『統計グラフの実践』</td></tr>
+        <tr><td>『視覚化ハンドブック』</td></tr>
+      </table>
+
+      <div id="ctl00_ContentMain_ctlPanelStaffGuideContents">
+        <section class="teacher">
+          <h3><a href="JP30002.aspx?kyoin=001">山田 太郎</a></h3>
+          <p>現代社会学部<br/>教授</p>
+          <section><h4>【自己紹介】</h4><div><span>データ分析を担当します。<br/>よろしくお願いします。</span></div></section>
+        </section>
+      </div>
+    </body></html>
+  `;
+
+  const parsed = parseCourseDetailPage(html, courseUrl);
+  assert.equal(parsed.headerTitle, '木3限 データ表現演習');
+  assert.equal(parsed.courseCode, 'GD1307');
+  assert.equal(parsed.year, '2026');
+  assert.equal(parsed.term, '秋');
+  assert.equal(parsed.room, '希702');
+  assert.equal(parsed.syllabusUrl, 'https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Jugyo/SL01002.aspx?jugyou_id=78042');
+  assert.equal(parsed.renrakuUrl, 'https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Jugyo/JP03101.aspx?jugyou_id=78042');
+  assert.equal(parsed.attendance.length, 3);
+  assert.equal(parsed.attendance[0].status, 'present');
+  assert.equal(parsed.attendance[1].status, 'late');
+  assert.equal(parsed.attendance[2].status, 'unrecorded');
+
+  assert.equal(parsed.tasks.length, 3);
+  assert.equal(parsed.tasks[0].kind, 'report');
+  assert.equal(parsed.tasks[0].isOpen, true);
+  assert.equal(parsed.tasks[0].isUnsubmitted, true);
+  assert.equal(parsed.tasks[0].url, 'https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Jugyo/JP24002.aspx?jugyou_id=78042&reseq=38');
+  assert.equal(parsed.tasks[2].kind, 'test');
+  assert.equal(parsed.tasks[2].meta, '10分 · 10問');
+
+  assert.equal(parsed.materials.length, 3);
+  assert.equal(parsed.materials[0].source, 'text_box');
+  assert.equal(parsed.materials[0].fileName, 'sample13.xlsx');
+  assert.equal(parsed.materials[0].isDownload, true);
+  assert.equal(parsed.materials[1].isExternal, true);
+  assert.equal(parsed.materials[1].isDownload, false);
+  assert.equal(parsed.materials[2].source, 'free_folder');
+  assert.equal(parsed.materials[2].meta, '山田 太郎');
+
+  assert.equal(parsed.themes.length, 2);
+  assert.equal(parsed.themes[0].label, '1回');
+  assert.equal(parsed.themes[0].title, 'ガイダンス');
+
+  assert.equal(parsed.textbooks.length, 3);
+  assert.equal(parsed.textbooks[1].category, '参考書');
+  assert.equal(parsed.textbooks[2].category, '参考書');
+  assert.equal(parsed.textbooks[2].title, '『視覚化ハンドブック』');
+
+  assert.ok(parsed.staff);
+  assert.equal(parsed.staff.name, '山田 太郎');
+  assert.equal(parsed.staff.affiliation, '現代社会学部 · 教授');
+  assert.equal(parsed.staff.bio, 'データ分析を担当します。\nよろしくお願いします。');
 });

@@ -199,3 +199,96 @@ export interface PortalPayload {
   menuLinks: MenuLinkItem[];
   cleanDocument?: CleanDocument | null;
 }
+
+export interface CourseAttendanceEntry {
+  date: string;
+  mark: string;
+  status: 'present' | 'late' | 'absent' | 'unrecorded';
+}
+
+export interface CourseTaskItem {
+  id: string;
+  kind: 'report' | 'minutepaper' | 'rikaido' | 'test' | 'clicker';
+  kindLabel: string;
+  title: string;
+  startAt: string;
+  deadline: string;
+  openStatus: string;
+  isOpen: boolean;
+  submittedStatus: string;
+  isUnsubmitted: boolean;
+  feedback: string;
+  meta: string;
+  actionLabel: string;
+  url?: string | null;
+}
+
+export interface CourseMaterialItem {
+  id: string;
+  source: 'text_box' | 'free_folder';
+  title: string;
+  fileName: string;
+  description: string;
+  meta: string;
+  url?: string | null;
+  isExternal: boolean;
+  isDownload: boolean;
+}
+
+export interface CourseClassMessage {
+  id: string;
+  date: string;
+  title: string;
+  url?: string | null;
+}
+
+export interface CourseSelfStudyLink {
+  label: string;
+  code: string;
+  url?: string | null;
+}
+
+export interface CourseThemeItem {
+  index: number;
+  label: string;
+  title: string;
+}
+
+export interface CourseTextbookItem {
+  category: string;
+  title: string;
+}
+
+export interface CourseStaffInfo {
+  name: string;
+  affiliation: string;
+  bio: string;
+  profileUrl?: string | null;
+}
+
+export interface CourseDetailData {
+  sourceUrl: string;
+  headerTitle: string;
+  courseCode: string;
+  year: string;
+  term: string;
+  room: string;
+  syllabusUrl?: string | null;
+  renrakuUrl?: string | null;
+  sectionLinks: {
+    report?: string | null;
+    enquete?: string | null;
+    rikaido?: string | null;
+    test?: string | null;
+    clicker?: string | null;
+    freeFolder?: string | null;
+  };
+  attendance: CourseAttendanceEntry[];
+  tasks: CourseTaskItem[];
+  materials: CourseMaterialItem[];
+  classMessages: CourseClassMessage[];
+  selfStudyLinks: CourseSelfStudyLink[];
+  themes: CourseThemeItem[];
+  textbooks: CourseTextbookItem[];
+  staff: CourseStaffInfo | null;
+}

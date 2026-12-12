@@ -556,6 +556,23 @@ export class CcsSessionClient {
     return parseMessageDetailPage(result.html, result.url);
   }
 
+  async fetchCourseDetail(targetUrl) {
+    if (!this.authenticated) {
+      throw new Error('ログインセッションがありません。');
+    }
+    const resolved = resolveAllowedCcsUrl(targetUrl, this.homeUrl || this.lastUrl || CCS_LOGIN_URL);
+    const result = await this.fetchSubresource(resolved, {
+      method: 'GET',
+      referer: this.homeUrl || this.lastUrl || CCS_LOGIN_URL,
+    });
+    if (/LOGINCCS\.aspx/i.test(result.url) && result.html.includes('ctlLoginPassword')) {
+      this.authenticated = false;
+      throw new Error('CCSのセッションが期限切れになりました。再度ログインしてください。');
+    }
+    this.touch();
+    return parseCourseDetailPage(result.html, result.url);
+  }
+
   async downloadFile(targetUrl) {
     if (!this.authenticated) {
       throw new Error('ログインセッションがありません。');
@@ -2491,5 +2508,286 @@ export function parseMessageDetailPage(html, pageUrl) {
     replies: [],
     replyUrl: null,
     sourceUrl: pageUrl,
+  };
+}
+
+function tryResolveCcsHref(href, pageUrl) {
+  if (!href || typeof href !== 'string') return null;
+  const trimmed = href.trim();
+  if (!trimmed || trimmed.startsWith('#') || /^javascript:/i.test(trimmed)) return null;
+  try {
+    return resolveAllowedCcsUrl(trimmed, pageUrl);
+  } catch {
+    return null;
+  }
+}
+
+function parseTaskFlexList($, $panel, kind, kindLabel, pageUrl) {
+  const items = [];
+  if (!$panel || !$panel.length) return items;
+
+  $panel.find('ul.flex-list > li.flex-row:not(.flex-row-header)').each((idx, rowEl) => {
+    const $row = $(rowEl);
+    const title = cleanText($row.find('.flex-item.title .flex-cell-value').text());
+    if (!title) return;
+
+    const startAt = cleanText(
+      $row.find('.flex-item.st_datetime .flex-cell-value, .flex-item.st_date .flex-cell-value').text()
+    );
+    const deadline = cleanText(
+      $row.find('.flex-item.ed_datetime .flex-cell-value, .flex-item.ed_date .flex-cell-value').text()
+    );
+    const openStatus = cleanText(
+      $row.find('.flex-item.states .flex-cell-value, .flex-item.open_status_name .flex-cell-value').text()
+    );
+    const isOpen = /受付中|実施中|公開中/.test(openStatus);
+
+    const $submittedEl = $row
+      .find('.flex-item.gaans .flex-cell-value, .flex-item.answer_status .flex-cell-value')
+      .first();
+    const submittedStatus = cleanText($submittedEl.text());
+    const isUnsubmitted = /^未/.test(submittedStatus) || $row.find('.nonreport').length > 0;
+    const feedback = cleanText($row.find('.flex-item.feedback .flex-cell-value').text());
+
+    const timeLimit = cleanText($row.find('.flex-item.time_limit .flex-cell-value').text());
+    const qCount = cleanText($row.find('.flex-item.setumon_cnt .flex-cell-value').text());
+    const meta = [timeLimit, qCount].filter(Boolean).join(' · ');
+
+    const $actionLink = $row
+      .find('.flex-item.teisyutulink .flex-cell-value a, .flex-item.detail_link .flex-cell-value a')
+      .first();
+    const actionLabel = cleanText($actionLink.text());
+    const url = tryResolveCcsHref($actionLink.attr('href'), pageUrl);
+
+    items.push({
+      id: `task-${kind}-${idx + 1}`,
+      kind,
+      kindLabel,
+      title,
+      startAt,
+      deadline,
+      openStatus,
+      isOpen,
+      submittedStatus,
+      isUnsubmitted,
+      feedback,
+      meta,
+      actionLabel,
+      url,
+    });
+  });
+
+  return items;
+}
+
+function parseMaterialTable($, $container, source, pageUrl) {
+  const items = [];
+  if (!$container || !$container.length) return items;
+
+  $container.find('table.TextDownloadTable tr').each((idx, tr) => {
+    const $tr = $(tr);
+    const $fn = $tr.find('td.filename').first();
+    if (!$fn.length) return;
+
+    const $a = $fn.find('a').first();
+    const parsedHref = sanitizeExternalOrCcsHref($a.attr('href'), pageUrl);
+    const title = cleanText($a.text()) || cleanText($fn.text().replace(/[┣┗]/g, ''));
+    if (!title && !parsedHref) return;
+
+    const $clone = $fn.clone();
+    $clone.find('a, span.mark').remove();
+    const rawExtra = cleanText($clone.text());
+    const fileName = rawExtra.replace(/^[（(]/, '').replace(/[）)]$/, '').trim();
+
+    const hasLinkIcon = $a.find('img[src*="link-icon"]').length > 0;
+    const isExternal = parsedHref ? parsedHref.isExternal : false;
+    const isDownload = Boolean(
+      parsedHref && !isExternal && !hasLinkIcon && /Storage\/|[?&]download=1/i.test(parsedHref.url)
+    );
+
+    const description = extractHtmlWithNewlines($, $tr.find('td.TextDownloadExplanation'));
+    const meta = cleanText(
+      $tr.find('td.TextDownloadOpenDate, td.TextDownloadUser').first().text()
+    );
+
+    items.push({
+      id: `mat-${source}-${idx + 1}`,
+      source,
+      title: title || fileName || '教材',
+      fileName,
+      description,
+      meta,
+      url: parsedHref ? parsedHref.url : null,
+      isExternal,
+      isDownload,
+    });
+  });
+
+  return items;
+}
+
+export function parseCourseDetailPage(html, pageUrl) {
+  const $ = cheerio.load(html || '');
+
+  const headerTitle = cleanText($('#ctl00_ContentMain_ctlJugyouTitle').text());
+  const rawCode = normalizeFullwidth(cleanText($('#ctl00_ContentMain_ctlKamokuNo').text()));
+  const codeMatch = rawCode.match(/[【\[]([A-Za-z0-9_-]+)[】\]]/);
+  const courseCode = codeMatch ? codeMatch[1] : rawCode.replace(/^科目ナンバー[:：\s]*/, '');
+
+  let year = '';
+  let term = '';
+  let room = '';
+  $('#ctl00_ContentMain_ctlTblJugyoInfos tr').each((_, tr) => {
+    const cells = $(tr)
+      .find('th, td')
+      .map((__, c) => cleanText($(c).text()))
+      .get();
+    for (let i = 0; i + 1 < cells.length; i += 2) {
+      const k = cells[i];
+      const v = normalizeFullwidth(cells[i + 1]);
+      if (k === '年度') year = v;
+      else if (k === '学期') term = v;
+      else if (k === '教室') room = v;
+    }
+  });
+
+  const syllabusUrl = tryResolveCcsHref($('#ctl00_ContentMain_ctlLinkSlbsConfirm').attr('href'), pageUrl);
+  const renrakuUrl = tryResolveCcsHref($('#ctl00_ContentMain_ctlLinkRenraku').attr('href'), pageUrl);
+
+  const sectionLinks = {
+    report: tryResolveCcsHref($('#ctl00_ContentMain_ctlLinkReport').attr('href'), pageUrl),
+    enquete: tryResolveCcsHref($('#ctl00_ContentMain_ctlLinkEnquete').attr('href'), pageUrl),
+    rikaido: tryResolveCcsHref($('#ctl00_ContentMain_ctlLinkJugyouRikaido').attr('href'), pageUrl),
+    test: tryResolveCcsHref($('#ctl00_ContentMain_ctlLinkTest').attr('href'), pageUrl),
+    clicker: tryResolveCcsHref($('#ctl00_ContentMain_ctlLinkClicker').attr('href'), pageUrl),
+    freeFolder: tryResolveCcsHref($('#ctl00_ContentMain_ctlLinkFreeFolder').attr('href'), pageUrl),
+  };
+
+  // Attendance history
+  const attendance = [];
+  $('#ctl00_ContentMain_ctlGridSyussekiCard tr').each((_, tr) => {
+    const $tr = $(tr);
+    if ($tr.find('th').length > 0) return;
+    const date = cleanText($tr.find('td.syussekidate').text());
+    const tds = $tr.find('td');
+    if (!date || tds.length < 2) return;
+    const mark = cleanText($(tds[1]).text()) || '-';
+    let status = 'unrecorded';
+    if (mark.includes('○') || mark.includes('〇')) status = 'present';
+    else if (mark.includes('▲') || mark.includes('△')) status = 'late';
+    else if (mark.includes('×')) status = 'absent';
+    attendance.push({ date, mark, status });
+  });
+
+  // Tasks from all 5 activity panels
+  const tasks = [
+    ...parseTaskFlexList($, $('#ctl00_ContentMain_ctlPanelReport'), 'report', 'レポート', pageUrl),
+    ...parseTaskFlexList($, $('#ctl00_ContentMain_ctlPanelEnquete'), 'minutepaper', 'MinutePaper', pageUrl),
+    ...parseTaskFlexList($, $('#ctl00_ContentMain_ctlPanelJugyouRikaido'), 'rikaido', '理解度調査', pageUrl),
+    ...parseTaskFlexList($, $('#ctl00_ContentMain_ctlPanelTest'), 'test', '小テスト', pageUrl),
+    ...parseTaskFlexList($, $('#ctl00_ContentMain_ctlPanelClicker'), 'clicker', 'Clicker', pageUrl),
+  ];
+
+  // Materials from 教材BOX & フリーフォルダ
+  const materials = [
+    ...parseMaterialTable($, $('#ctl00_ContentMain_CtlPanelTextDownloadContents'), 'text_box', pageUrl),
+    ...parseMaterialTable($, $('#ctl00_ContentMain_CtlPanelFreeFolderContents'), 'free_folder', pageUrl),
+  ];
+
+  // Class messages inside course
+  const classMessages = [];
+  $('#ctl00_ContentMain_ctlPanelRenraku ul.flex-list > li.flex-row:not(.flex-row-header)').each((idx, rowEl) => {
+    const $row = $(rowEl);
+    const title = cleanText($row.find('.flex-item.kenmei .flex-cell-value, .flex-item.title .flex-cell-value').text());
+    const date = cleanText($row.find('.flex-item.disp_datetime .flex-cell-value, .flex-item.date .flex-cell-value').text());
+    const url = tryResolveCcsHref($row.find('.flex-cell-value a').first().attr('href'), pageUrl);
+    if (title) {
+      classMessages.push({ id: `cmsg-${idx + 1}`, date, title, url });
+    }
+  });
+
+  // Self-study links
+  const selfStudyLinks = [];
+  $('#ctl00_ContentMain_ctlGridJigakuJisyu tr').each((_, tr) => {
+    const $tr = $(tr);
+    if ($tr.find('th').length > 0) return;
+    const cells = $tr
+      .find('td')
+      .map((__, td) => cleanText($(td).text()))
+      .get()
+      .filter(Boolean);
+    if (cells.length === 0) return;
+    const url = tryResolveCcsHref($tr.find('a').first().attr('href'), pageUrl);
+    selfStudyLinks.push({
+      label: cells[0],
+      code: cells[1] || '',
+      url,
+    });
+  });
+
+  // Lecture themes (note: #ctl00_ContentMain_themelist is itself the <ol>)
+  const themes = [];
+  const $themeItems =
+    $('#ctl00_ContentMain_themelist > li').length > 0
+      ? $('#ctl00_ContentMain_themelist > li')
+      : $('#ctl00_ContentMain_ctlPanelThemeList ol > li');
+  $themeItems.each((idx, li) => {
+    const raw = cleanText($(li).text());
+    if (!raw) return;
+    const m = raw.match(/^(\d+回)\s*(.*)$/);
+    const label = m ? m[1] : `${idx + 1}回`;
+    const title = m ? cleanText(m[2]) || raw : raw;
+    themes.push({ index: idx + 1, label, title });
+  });
+
+  // Textbooks (handle rowspan category cell)
+  const textbooks = [];
+  let currentCategory = '';
+  $('#ctl00_ContentMain_ctlGridSyoseki tr').each((_, tr) => {
+    const tds = $(tr).find('td');
+    if (tds.length === 0) return;
+    let bookText = '';
+    if (tds.length >= 2) {
+      currentCategory = cleanText($(tds[0]).text()) || currentCategory;
+      bookText = cleanText($(tds[1]).text());
+    } else {
+      bookText = cleanText($(tds[0]).text());
+    }
+    if (!bookText || /登録されている.*はありません/.test(bookText)) return;
+    textbooks.push({ category: currentCategory || '教材', title: bookText });
+  });
+
+  // Instructor profile
+  let staff = null;
+  const $teacher = $('#ctl00_ContentMain_ctlPanelStaffGuideContents section.teacher').first();
+  if ($teacher.length > 0) {
+    const $nameLink = $teacher.find('h3 a').first();
+    const name = cleanText($nameLink.text() || $teacher.find('h3').first().text());
+    const profileUrl = tryResolveCcsHref($nameLink.attr('href'), pageUrl);
+    const affiliation = extractHtmlWithNewlines($, $teacher.children('p').first()).replace(/\n+/g, ' · ');
+    const bio = extractHtmlWithNewlines($, $teacher.find('section div').first());
+    if (name || affiliation || bio) {
+      staff = { name, affiliation, bio, profileUrl };
+    }
+  }
+
+  return {
+    sourceUrl: pageUrl,
+    headerTitle,
+    courseCode,
+    year,
+    term,
+    room,
+    syllabusUrl,
+    renrakuUrl,
+    sectionLinks,
+    attendance,
+    tasks,
+    materials,
+    classMessages,
+    selfStudyLinks,
+    themes,
+    textbooks,
+    staff,
   };
 }

@@ -12,17 +12,22 @@ import {
   RefreshCw,
   Sun,
 } from 'lucide-react';
-import { DEMO_MESSAGES, DEMO_MESSAGE_DETAILS, DEMO_PORTAL_DATA } from './data/demoData';
+import {
+  DEMO_MESSAGES,
+  DEMO_MESSAGE_DETAILS,
+  DEMO_PORTAL_DATA,
+  buildDemoCourseDetail,
+} from './data/demoData';
 import { LoginScreen } from './components/LoginScreen';
 import { HomeView } from './components/HomeView';
 import { TimetableView } from './components/TimetableView';
+import { CoursePageView } from './components/CoursePageView';
 import { MessagesView } from './components/MessagesView';
 import { NoticesView } from './components/NoticesView';
 import { PortalView } from './components/PortalView';
 import { FeedbackSheet } from './components/FeedbackSheet';
 import { MessageDetailSheet } from './components/MessageDetailSheet';
 import {
-  CourseDetailSheet,
   LiveReaderSheet,
   NoticeDetailSheet,
 } from './components/DetailSheets';
@@ -32,6 +37,7 @@ import type {
   CcsMessageItem,
   CcsMessageListData,
   CleanDocument,
+  CourseDetailData,
   CourseItem,
   DayKey,
   MenuLinkItem,
@@ -126,7 +132,10 @@ export function App() {
   const [refreshing, setRefreshing] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
-  const [selectedCourse, setSelectedCourse] = useState<CourseItem | null>(null);
+  const [activeCourse, setActiveCourse] = useState<CourseItem | null>(null);
+  const [courseDetailCache, setCourseDetailCache] = useState<Record<string, CourseDetailData>>({});
+  const [courseDetailLoading, setCourseDetailLoading] = useState(false);
+  const [courseDetailError, setCourseDetailError] = useState<string | null>(null);
   const [selectedNotice, setSelectedNotice] = useState<NoticeItem | null>(null);
 
   // Live CCS2 Reader sheet state
@@ -258,6 +267,43 @@ export function App() {
     }
   }, [portal?.mode, activeTab, messageFolder, messagePage]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const loadCourseDetail = useCallback(
+    async (course: CourseItem, force = false) => {
+      if (!portal || portal.mode !== 'live' || !course.url) return;
+      if (!force && courseDetailCache[course.url]) return;
+      setCourseDetailLoading(true);
+      setCourseDetailError(null);
+      try {
+        const res = await fetch(`/api/courses/detail?url=${encodeURIComponent(course.url)}`);
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || !json.detail) {
+          throw new Error(json.error || '授業ページの取得に失敗しました。');
+        }
+        setCourseDetailCache((prev) => ({
+          ...prev,
+          [course.url!]: json.detail as CourseDetailData,
+        }));
+      } catch (err) {
+        setCourseDetailError(err instanceof Error ? err.message : '授業ページの読み込みに失敗しました。');
+      } finally {
+        setCourseDetailLoading(false);
+      }
+    },
+    [portal, courseDetailCache]
+  );
+
+  const handleOpenCourse = useCallback(
+    (course: CourseItem) => {
+      setActiveCourse(course);
+      setCourseDetailError(null);
+      document.querySelector('.app-content')?.scrollTo({ top: 0 });
+      if (portal?.mode === 'live' && course.url) {
+        void loadCourseDetail(course);
+      }
+    },
+    [portal?.mode, loadCourseDetail]
+  );
+
   const handleLogin = async (loginId: string, password: string) => {
     const res = await fetch('/api/auth/login', {
       method: 'POST',
@@ -268,6 +314,8 @@ export function App() {
     if (!res.ok) {
       throw new Error(data.error || 'CCSへのログインに失敗しました。');
     }
+    setActiveCourse(null);
+    setCourseDetailCache({});
     setMessagesCache({});
     setMessageFolder('all');
     setMessagePage(1);
@@ -277,6 +325,8 @@ export function App() {
   };
 
   const handleEnterDemo = () => {
+    setActiveCourse(null);
+    setCourseDetailCache({});
     setDemoMessages(structuredClone(DEMO_MESSAGES));
     setMessagesCache({});
     setMessageFolder('all');
@@ -291,7 +341,8 @@ export function App() {
       await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
     }
     setPortal(null);
-    setSelectedCourse(null);
+    setActiveCourse(null);
+    setCourseDetailCache({});
     setSelectedNotice(null);
     setReaderOpen(false);
     setReaderHistory([]);
@@ -313,6 +364,10 @@ export function App() {
           throw new Error(data.error || '更新に失敗しました');
         }
         setPortal(normalizeLivePayload(data.portal));
+        setCourseDetailCache({});
+        if (activeCourse?.url) {
+          void loadCourseDetail(activeCourse, true);
+        }
         setMessagesCache({});
         void loadMessages(messageFolder, messagePage, { force: true, silent: true });
         if (messageFolder !== 'all' || messagePage !== 1) {
@@ -679,10 +734,13 @@ export function App() {
                         <button
                           key={tab.id}
                           type="button"
-                          onClick={() => setActiveTab(tab.id)}
-                          className={`sidebar-nav-item ${active ? 'active' : ''}`}
+                          onClick={() => {
+                            setActiveCourse(null);
+                            setActiveTab(tab.id);
+                          }}
+                          className={`sidebar-nav-item ${active && !activeCourse ? 'active' : ''}`}
                         >
-                          {active && (
+                          {active && !activeCourse && (
                             <motion.span
                               layoutId="desktop-nav-pill"
                               className="sidebar-nav-pill"
@@ -740,7 +798,9 @@ export function App() {
 
                   <div className="top-header-context">
                     <span style={{ fontSize: 14, fontWeight: 700 }}>
-                      {navTabs.find((t) => t.id === activeTab)?.label || 'Vibe CCS'}
+                      {activeCourse
+                        ? activeCourse.title
+                        : navTabs.find((t) => t.id === activeTab)?.label || 'Vibe CCS'}
                     </span>
                     {portal.profile.year && (
                       <span className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
@@ -803,7 +863,30 @@ export function App() {
                 <main className="app-content">
                   <div className="app-content-inner">
                     <AnimatePresence mode="wait">
-                      {activeTab === 'home' && (
+                      {activeCourse ? (
+                        <CoursePageView
+                          key={`course-${activeCourse.id}`}
+                          course={activeCourse}
+                          detail={
+                            portal.mode === 'live'
+                              ? (activeCourse.url ? courseDetailCache[activeCourse.url] || null : null)
+                              : buildDemoCourseDetail(activeCourse)
+                          }
+                          loading={courseDetailLoading}
+                          error={courseDetailError}
+                          isLive={portal.mode === 'live'}
+                          onBack={() => setActiveCourse(null)}
+                          onRefresh={() => {
+                            if (portal.mode === 'live' && activeCourse.url) {
+                              void loadCourseDetail(activeCourse, true);
+                            } else {
+                              showToast('最新状態です（デモモード）');
+                            }
+                          }}
+                          onNotify={showToast}
+                          onOpenLiveLink={handleOpenLiveLink}
+                        />
+                      ) : activeTab === 'home' ? (
                         <motion.div
                           key="tab-home"
                           initial={{ opacity: 0, y: 10 }}
@@ -816,7 +899,7 @@ export function App() {
                             todayKey={todayKey}
                             messageUnreadCount={messageUnreadCount}
                             latestMessages={latestMessages}
-                            onSelectCourse={setSelectedCourse}
+                            onSelectCourse={handleOpenCourse}
                             onSelectNotice={handleSelectNotice}
                             onSelectMessage={handleSelectMessage}
                             onToggleAssignment={handleToggleAssignment}
@@ -825,9 +908,7 @@ export function App() {
                             onOpenLiveLink={handleOpenLiveLink}
                           />
                         </motion.div>
-                      )}
-
-                      {activeTab === 'timetable' && (
+                      ) : activeTab === 'timetable' ? (
                         <motion.div
                           key="tab-timetable"
                           initial={{ opacity: 0, y: 10 }}
@@ -838,14 +919,12 @@ export function App() {
                           <TimetableView
                             portal={portal}
                             initialDay={todayKey}
-                            onSelectCourse={setSelectedCourse}
+                            onSelectCourse={handleOpenCourse}
                             onOpenLiveLink={handleOpenLiveLink}
                             onCopyDiagnostics={handleCopyDiagnostics}
                           />
                         </motion.div>
-                      )}
-
-                      {activeTab === 'messages' && (
+                      ) : activeTab === 'messages' ? (
                         <motion.div
                           key="tab-messages"
                           initial={{ opacity: 0, y: 10 }}
@@ -896,9 +975,7 @@ export function App() {
                             onOpenLiveLink={handleOpenLiveLink}
                           />
                         </motion.div>
-                      )}
-
-                      {activeTab === 'notices' && (
+                      ) : activeTab === 'notices' ? (
                         <motion.div
                           key="tab-notices"
                           initial={{ opacity: 0, y: 10 }}
@@ -912,9 +989,7 @@ export function App() {
                             onMarkAllRead={handleMarkAllRead}
                           />
                         </motion.div>
-                      )}
-
-                      {activeTab === 'portal' && (
+                      ) : (
                         <motion.div
                           key="tab-portal"
                           initial={{ opacity: 0, y: 10 }}
@@ -955,10 +1030,13 @@ export function App() {
                         <button
                           key={tab.id}
                           type="button"
-                          onClick={() => setActiveTab(tab.id)}
-                          className={`nav-item ${active ? 'active' : ''}`}
+                          onClick={() => {
+                            setActiveCourse(null);
+                            setActiveTab(tab.id);
+                          }}
+                          className={`nav-item ${active && !activeCourse ? 'active' : ''}`}
                         >
-                          {active && (
+                          {active && !activeCourse && (
                             <motion.span
                               layoutId="bottom-nav-pill"
                               className="nav-active-pill"
@@ -982,13 +1060,6 @@ export function App() {
               </div>
 
               {/* Detail Bottom Sheets / Modals */}
-              <CourseDetailSheet
-                course={selectedCourse}
-                onClose={() => setSelectedCourse(null)}
-                onNotify={showToast}
-                onOpenLive={handleOpenLiveLink}
-              />
-
               <NoticeDetailSheet
                 notice={selectedNotice}
                 onClose={() => setSelectedNotice(null)}
