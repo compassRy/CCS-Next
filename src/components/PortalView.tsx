@@ -32,7 +32,11 @@ export function PortalView({
   const remaining = Math.max(0, required - earned);
   const inProgress = portal.profile.inProgressCredits;
   const progress = Math.min(1, required > 0 ? earned / required : 0);
-  const radius = 35;
+  const inProgressTotal =
+    typeof inProgress === 'number' && inProgress > 0
+      ? Math.min(1, required > 0 ? (earned + inProgress) / required : 0)
+      : progress;
+  const radius = 50;
   const circumference = 2 * Math.PI * radius;
 
   return (
@@ -49,42 +53,72 @@ export function PortalView({
         </h2>
       </div>
 
-      {/* Profile + Animated Credits Ring Card */}
-      <div className="card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
+      {/* Enlarged Profile + Animated Credits Ring Card */}
+      <div className="card dot-surface profile-hero-card">
         <div style={{ minWidth: 0, flex: 1 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
             {portal.mode === 'demo' && (
               <span className="tag tag-solid mono" style={{ fontSize: 10 }}>
                 DEMO
               </span>
             )}
-            <span className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
+            <span className="mono" style={{ fontSize: 12.5, color: 'var(--ink-muted)', letterSpacing: '0.04em' }}>
               {portal.profile.loginId}
             </span>
+            {portal.profile.year && (
+              <span className="tag mono" style={{ fontSize: 10.5, padding: '2px 9px' }}>
+                {portal.profile.year}
+              </span>
+            )}
           </div>
-          <div style={{ fontSize: 18, fontWeight: 700, marginTop: 8 }}>{portal.profile.name}</div>
+
+          <div className="profile-name">{portal.profile.name}</div>
+
           {portal.profile.department && (
-            <div style={{ fontSize: 12, color: 'var(--ink-secondary)', marginTop: 2 }}>
+            <div style={{ fontSize: 13, color: 'var(--ink-secondary)', marginTop: 6 }}>
               {portal.profile.department}
             </div>
           )}
+
           {(portal.profile.gpa !== undefined || portal.profile.earnedCredits !== undefined) && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 3, marginTop: 8 }}>
+            <div className="profile-stats-row">
               {portal.profile.gpa !== undefined && (
-                <div className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
-                  GPA <strong style={{ color: 'var(--ink)' }}>{portal.profile.gpa.toFixed(2)}</strong>
-                  {portal.profile.earnedCredits !== undefined && (
-                    <span> · 卒業まであと {remaining}単位</span>
-                  )}
+                <div>
+                  <div className="profile-stat-value mono">{portal.profile.gpa.toFixed(2)}</div>
+                  <div className="profile-stat-label">GPA</div>
                 </div>
               )}
               {portal.profile.earnedCredits !== undefined && (
-                <div style={{ fontSize: 11.5, color: 'var(--ink-secondary)' }}>
-                  修得 <strong className="mono" style={{ color: 'var(--ink)' }}>{earned}</strong> /{' '}
-                  <span className="mono">{required}</span>単位
-                  {typeof inProgress === 'number' && inProgress > 0 && (
-                    <span style={{ color: 'var(--ink-muted)' }}>（履修中 {inProgress}単位）</span>
-                  )}
+                <div>
+                  <div className="profile-stat-value mono">
+                    {earned}
+                    <span style={{ fontSize: '0.62em', fontWeight: 500, color: 'var(--ink-muted)', marginLeft: 3 }}>
+                      / {required}
+                    </span>
+                  </div>
+                  <div className="profile-stat-label">修得単位</div>
+                </div>
+              )}
+              {typeof inProgress === 'number' && inProgress > 0 && (
+                <div>
+                  <div className="profile-stat-value mono">
+                    {inProgress}
+                    <span style={{ fontSize: '0.62em', fontWeight: 500, color: 'var(--ink-muted)', marginLeft: 3 }}>
+                      単位
+                    </span>
+                  </div>
+                  <div className="profile-stat-label">履修中</div>
+                </div>
+              )}
+              {portal.profile.earnedCredits !== undefined && (
+                <div>
+                  <div className="profile-stat-value mono">
+                    {remaining}
+                    <span style={{ fontSize: '0.62em', fontWeight: 500, color: 'var(--ink-muted)', marginLeft: 3 }}>
+                      単位
+                    </span>
+                  </div>
+                  <div className="profile-stat-label">卒業まであと</div>
                 </div>
               )}
             </div>
@@ -94,24 +128,39 @@ export function PortalView({
         {portal.profile.earnedCredits !== undefined && (
           <div
             aria-label={`卒業単位の達成率 ${Math.round(progress * 100)}%（修得 ${earned} / ${required}単位）`}
-            style={{ position: 'relative', width: 84, height: 84, flexShrink: 0, display: 'grid', placeItems: 'center' }}
+            className="profile-ring-wrap"
           >
-            <svg width="84" height="84" viewBox="0 0 84 84" style={{ transform: 'rotate(-90deg)' }}>
+            <svg width="100%" height="100%" viewBox="0 0 120 120" style={{ transform: 'rotate(-90deg)' }}>
               <circle
-                cx="42"
-                cy="42"
+                cx="60"
+                cy="60"
                 r={radius}
                 fill="none"
                 stroke="var(--bg-muted)"
-                strokeWidth="5.5"
+                strokeWidth="7.5"
               />
+              {inProgressTotal > progress && (
+                <motion.circle
+                  cx="60"
+                  cy="60"
+                  r={radius}
+                  fill="none"
+                  stroke="var(--ink-faint)"
+                  strokeWidth="7.5"
+                  strokeLinecap="round"
+                  strokeDasharray={circumference}
+                  initial={{ strokeDashoffset: circumference }}
+                  animate={{ strokeDashoffset: circumference * (1 - inProgressTotal) }}
+                  transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
+                />
+              )}
               <motion.circle
-                cx="42"
-                cy="42"
+                cx="60"
+                cy="60"
                 r={radius}
                 fill="none"
                 stroke="var(--ink)"
-                strokeWidth="5.5"
+                strokeWidth="7.5"
                 strokeLinecap="round"
                 strokeDasharray={circumference}
                 initial={{ strokeDashoffset: circumference }}
@@ -119,13 +168,11 @@ export function PortalView({
                 transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
               />
             </svg>
-            <div style={{ position: 'absolute', textAlign: 'center', lineHeight: 1.15 }}>
-              <div className="mono" style={{ fontSize: 14.5, fontWeight: 700 }}>
+            <div style={{ position: 'absolute', textAlign: 'center', lineHeight: 1.1 }}>
+              <div className="profile-ring-pct mono">
                 {Math.round(progress * 100)}%
               </div>
-              <div style={{ fontSize: 9.5, fontWeight: 600, color: 'var(--ink-muted)', marginTop: 2 }}>
-                卒業単位
-              </div>
+              <div className="profile-ring-sub">卒業単位</div>
             </div>
           </div>
         )}

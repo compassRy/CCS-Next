@@ -1163,3 +1163,98 @@ a {
     gap: 26px;
   }
 }
+
+/* Enlarged Student Profile + Graduation Credits Hero Card */
+.profile-hero-card {
+  padding: 22px 20px;
+  border-radius: var(--radius-xl);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.profile-name {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+  margin-top: 10px;
+}
+
+.profile-stats-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 28px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.profile-stat-value {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--ink);
+}
+
+.profile-stat-label {
+  font-size: 11px;
+  color: var(--ink-muted);
+  margin-top: 4px;
+}
+
+.profile-ring-wrap {
+  position: relative;
+  width: 108px;
+  height: 108px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  align-self: center;
+}
+
+.profile-ring-pct {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.profile-ring-sub {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--ink-muted);
+  margin-top: 4px;
+}
+
+@media (min-width: 640px) {
+  .profile-hero-card {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 30px 34px;
+    gap: 32px;
+  }
+}
+
+@media (min-width: 768px) {
+  .profile-name {
+    font-size: 32px;
+  }
+
+  .profile-stat-value {
+    font-size: 26px;
+  }
+
+  .profile-ring-wrap {
+    width: 140px;
+    height: 140px;
+  }
+
+  .profile-ring-pct {
+    font-size: 28px;
+  }
+
+  .profile-ring-sub {
+    font-size: 12px;
+  }
+}
