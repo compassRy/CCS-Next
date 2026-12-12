@@ -14,7 +14,6 @@ import {
   Link2,
   Mail,
   MapPin,
-  Radio,
   RefreshCw,
   User,
   X,
@@ -392,24 +391,52 @@ export function CoursePageView({
           {course.title}
         </h2>
 
-        {course.statusNote && (
-          <div
-            style={{
-              marginTop: 12,
-              padding: '8px 12px',
-              borderRadius: 12,
-              border: '1px solid var(--inverted-border)',
-              fontSize: 12,
-              fontWeight: 500,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 7,
-            }}
-          >
-            <Radio size={13} />
-            <span>{course.statusNote}</span>
-          </div>
-        )}
+        {(() => {
+          const kindOf = (t: string): 'cancel' | 'makeup' | 'room' =>
+            /休講/.test(t) ? 'cancel' : /補講/.test(t) ? 'makeup' : 'room';
+          const labelOf = { cancel: '休講', makeup: '補講', room: '教室変更' } as const;
+
+          if (classChanges.length > 0) {
+            return (
+              <div style={{ marginTop: 14, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {classChanges.map((chg) => {
+                  const kind = chg.type === 'other' ? kindOf(chg.status) : chg.type;
+                  return (
+                    <div key={chg.id} className={`status-banner is-${kind}`}>
+                      <span className={`status-pill is-${kind}`}>{chg.status || labelOf[kind]}</span>
+                      {(chg.date || chg.period) && (
+                        <span className="status-banner-when">
+                          {[chg.date, chg.period].filter(Boolean).join(' ')}
+                        </span>
+                      )}
+                      {chg.room && (
+                        <span className="status-banner-room">
+                          <MapPin size={12} />
+                          {chg.room}
+                        </span>
+                      )}
+                      {chg.note && <span className="status-banner-note">{chg.note}</span>}
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          }
+
+          if (course.statusNote) {
+            const kind = course.status === 'cancelled' ? 'cancel' : kindOf(course.statusNote);
+            const isGeneric = /^(補講|休講)情報あり$/.test(course.statusNote);
+            return (
+              <div className={`status-banner is-${kind}`} style={{ marginTop: 14 }}>
+                <span className={`status-pill is-${kind}`}>{labelOf[kind]}</span>
+                <span className="status-banner-when">
+                  {isGeneric ? (loading ? '日程を読み込み中…' : '日程は未取得') : course.statusNote}
+                </span>
+              </div>
+            );
+          }
+          return null;
+        })()}
 
         <div
           style={{
@@ -509,73 +536,6 @@ export function CoursePageView({
           </div>
         </div>
       </section>
-
-      {/* Class Changes (休講・補講・教室変更) */}
-      {classChanges.length > 0 && (
-        <section className="card" style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-            <span className="section-title">休講・補講・教室変更</span>
-            <span className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
-              {classChanges.length}件
-            </span>
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {classChanges.map((chg) => (
-              <div
-                key={chg.id}
-                style={{
-                  display: 'flex',
-                  flexWrap: 'wrap',
-                  alignItems: 'center',
-                  gap: 8,
-                  padding: '9px 11px',
-                  borderRadius: 10,
-                  background: 'var(--bg-muted)',
-                  border: '1px solid var(--border)',
-                }}
-              >
-                <span
-                  className={`tag ${chg.type === 'cancel' || chg.type === 'makeup' ? 'tag-solid' : ''}`}
-                  style={{ fontSize: 10, padding: '2px 8px' }}
-                >
-                  {chg.status}
-                </span>
-                {chg.date && (
-                  <span className="mono" style={{ fontSize: 13, fontWeight: 700, color: 'var(--ink)' }}>
-                    {chg.date}
-                  </span>
-                )}
-                {chg.period && (
-                  <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink)' }}>
-                    {chg.period}
-                  </span>
-                )}
-                {chg.room && (
-                  <span
-                    className="mono"
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 4,
-                      fontSize: 12,
-                      color: 'var(--ink-secondary)',
-                      marginLeft: 'auto',
-                    }}
-                  >
-                    <MapPin size={12} />
-                    {chg.room}
-                  </span>
-                )}
-                {chg.note && (
-                  <div style={{ width: '100%', fontSize: 12, color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
-                    {chg.note}
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
 
       {/* Sub-Navigation Pills */}
       <div className="scroll-row">

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   CcsSessionClient,
+  applyAlertsToCourses,
   extractCoursesFromHtml,
   parseCalendarPage,
   parseCourseDetailPage,
@@ -979,4 +980,59 @@ test('parseCalendarPage extracts chapel events, holidays, breaks, exams, and cou
   assert.equal(parsed.days[3].dayLabel, '冬季休暇開始');
   assert.equal(parsed.days[4].isExam, true);
   assert.equal(parsed.days[4].dayLabel, '試験予備日');
+});
+
+test('applyAlertsToCourses matches by jugyou_id and enriches generic status notes with dates', () => {
+  const courses = [
+    {
+      id: 'a',
+      title: 'キリスト教概説２',
+      day: 'thu',
+      period: 1,
+      status: 'normal',
+      url: 'https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Jugyo/JP03001.aspx?history_token=x&jugyou_id=78704',
+    },
+    {
+      id: 'b',
+      title: 'まちづくり演習',
+      day: 'thu',
+      period: 4,
+      status: 'normal',
+      statusNote: '補講情報あり',
+      url: 'https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Jugyo/JP03001.aspx?history_token=x&jugyou_id=79403',
+    },
+    {
+      id: 'c',
+      title: '社会学概論',
+      day: 'fri',
+      period: 2,
+      status: 'normal',
+      url: 'https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Jugyo/JP03001.aspx?jugyou_id=70001',
+    },
+  ];
+  const alerts = [
+    {
+      id: 'al1',
+      type: 'makeup',
+      course: '[木1]まちづく演',
+      detail: '12/24 [木1]まちづく演（補講）',
+      date: '12/24',
+      url: 'https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Jugyo/JP03001.aspx?jugyou_id=79403',
+    },
+    {
+      id: 'al2',
+      type: 'cancel',
+      course: '[金2]社会学概論',
+      detail: '12/18 [金2]社会学概論（休講）',
+      date: '12/18',
+      url: 'https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Jugyo/JP03001.aspx?jugyou_id=70001',
+    },
+  ];
+
+  applyAlertsToCourses(courses, alerts);
+
+  assert.equal(courses[0].statusNote, undefined);
+  assert.equal(courses[1].statusNote, '12/24 木曜1限 補講');
+  assert.equal(courses[2].status, 'cancelled');
+  assert.equal(courses[2].statusNote, '12/18 金曜2限 休講');
 });

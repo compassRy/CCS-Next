@@ -1560,28 +1560,53 @@ export function applyAlertsToCourses(courses, alerts) {
     return;
   }
   const dayMap = { 月: 'mon', 火: 'tue', 水: 'wed', 木: 'thu', 金: 'fri', 土: 'sat', 日: 'sun' };
+  const idOf = (url) => {
+    const m = String(url || '').match(/[?&]jugyou_id=([^&#]+)/i);
+    return m ? decodeURIComponent(m[1]) : '';
+  };
+  const typeLabel = { cancel: '休講', makeup: '補講', room: '教室変更' };
+  const isGenericNote = (note) => !note || /^(補講|休講)情報あり$/.test(note);
+
   for (const alert of alerts) {
-    const slotMatch = normalizeFullwidth(`${alert.course} ${alert.detail}`).match(/\[([月火水木金土日])([1-6])\]/);
+    const normalized = normalizeFullwidth(`${alert.course} ${alert.detail}`);
+    const slotMatch = normalized.match(/\[([月火水木金土日])([1-6])\]/);
     const slotDay = slotMatch ? dayMap[slotMatch[1]] : null;
     const slotPeriod = slotMatch ? Number(slotMatch[2]) : null;
+    const alertId = idOf(alert.url);
 
-    for (const course of courses) {
-      if (!course.title || course.title.length < 2) continue;
-      const matchesTitle =
-        alert.course.includes(course.title) ||
-        alert.detail.includes(course.title) ||
-        course.title.includes(alert.course);
-      const matchesSlot = Boolean(slotDay && slotPeriod && course.day === slotDay && course.period === slotPeriod);
-      if (!matchesTitle && !matchesSlot) continue;
+    const noteText =
+      alert.date && slotMatch
+        ? `${alert.date} ${slotMatch[1]}曜${slotMatch[2]}限 ${typeLabel[alert.type] || '授業変更'}`
+        : alert.detail;
 
+    // Prefer exact jugyou_id match; the slot in an alert may describe the makeup slot, not the course's normal slot.
+    const idMatched = alertId
+      ? courses.filter((c) => idOf(c.url) === alertId)
+      : [];
+    const targets =
+      idMatched.length > 0
+        ? idMatched
+        : courses.filter((course) => {
+            if (!course.title || course.title.length < 2) return false;
+            const matchesTitle =
+              alert.course.includes(course.title) ||
+              alert.detail.includes(course.title) ||
+              course.title.includes(alert.course);
+            const matchesSlot = Boolean(
+              slotDay && slotPeriod && course.day === slotDay && course.period === slotPeriod
+            );
+            return matchesTitle || matchesSlot;
+          });
+
+    for (const course of targets) {
       if (alert.type === 'cancel') {
         course.status = 'cancelled';
-        course.statusNote = alert.detail;
+        course.statusNote = noteText;
       } else if (alert.type === 'room') {
         course.status = 'room_changed';
-        course.statusNote = alert.detail;
-      } else if (alert.type === 'makeup' && !course.statusNote) {
-        course.statusNote = alert.detail;
+        course.statusNote = noteText;
+      } else if (alert.type === 'makeup' && isGenericNote(course.statusNote)) {
+        course.statusNote = noteText;
       }
     }
   }

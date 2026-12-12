@@ -10,7 +10,6 @@ import {
   FileText,
   Mail,
   MapPin,
-  Radio,
   User,
 } from 'lucide-react';
 import { isDirectCcsSubmissionUrl } from '../utils/ccsLinks';
@@ -231,24 +230,24 @@ export function HomeView({
               {nextCourse.title}
             </h3>
 
-            {nextCourse.status === 'room_changed' && nextCourse.statusNote && (
-              <div
-                style={{
-                  marginTop: 14,
-                  padding: '9px 12px',
-                  borderRadius: 12,
-                  border: '1px solid var(--inverted-border)',
-                  fontSize: 13,
-                  fontWeight: 500,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 7,
-                }}
-              >
-                <Radio size={14} />
-                <span>{nextCourse.statusNote}</span>
-              </div>
-            )}
+            {nextCourse.statusNote && (() => {
+              const kind =
+                nextCourse.status === 'cancelled' || /休講/.test(nextCourse.statusNote)
+                  ? 'cancel'
+                  : /補講/.test(nextCourse.statusNote)
+                    ? 'makeup'
+                    : 'room';
+              const label = kind === 'cancel' ? '休講' : kind === 'makeup' ? '補講' : '教室変更';
+              const isGeneric = /^(補講|休講)情報あり$/.test(nextCourse.statusNote);
+              return (
+                <div className={`status-banner is-${kind}`} style={{ marginTop: 14 }}>
+                  <span className={`status-pill is-${kind}`}>{label}</span>
+                  <span className="status-banner-when">
+                    {isGeneric ? '日程は授業ページで確認' : nextCourse.statusNote}
+                  </span>
+                </div>
+              );
+            })()}
 
             <div
               style={{
@@ -334,8 +333,8 @@ export function HomeView({
                       }}
                     >
                       <span
-                        className={`tag ${alert.type === 'cancel' || alert.type === 'makeup' ? 'tag-solid' : ''}`}
-                        style={{ fontSize: 11, padding: '4px 10px', flexShrink: 0 }}
+                        className={`status-pill is-${alert.type === 'cancel' ? 'cancel' : alert.type === 'makeup' ? 'makeup' : 'room'}`}
+                        style={{ fontSize: 11, padding: '4px 10px' }}
                       >
                         {alertLabel(alert.type)}
                       </span>
@@ -418,13 +417,18 @@ export function HomeView({
                             {course.title}
                           </span>
                           {course.status === 'room_changed' && (
-                            <span className="tag tag-solid" style={{ fontSize: 10, padding: '2px 7px', flexShrink: 0 }}>
+                            <span className="status-pill is-room" style={{ fontSize: 10, padding: '2px 8px' }}>
                               教室変更
                             </span>
                           )}
                           {isCancelled && (
-                            <span className="tag tag-dashed" style={{ fontSize: 10, padding: '2px 7px', flexShrink: 0 }}>
+                            <span className="status-pill is-cancel" style={{ fontSize: 10, padding: '2px 8px' }}>
                               休講
+                            </span>
+                          )}
+                          {!isCancelled && /補講/.test(course.statusNote || '') && (
+                            <span className="status-pill is-makeup" style={{ fontSize: 10, padding: '2px 8px' }}>
+                              補講
                             </span>
                           )}
                         </div>

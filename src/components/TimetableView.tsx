@@ -321,14 +321,34 @@ export function TimetableView({
 
                           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                             {course.status === 'room_changed' && (
-                              <span className="tag" style={{ fontSize: 10 }}>教室変更</span>
+                              <span className="status-pill is-room" style={{ fontSize: 10, padding: '2px 8px' }}>教室変更</span>
                             )}
                             {isCancelled && (
-                              <span className="tag tag-dashed" style={{ fontSize: 10 }}>休講</span>
+                              <span className="status-pill is-cancel" style={{ fontSize: 10, padding: '2px 8px' }}>休講</span>
+                            )}
+                            {!isCancelled && /補講/.test(course.statusNote || '') && (
+                              <span className="status-pill is-makeup" style={{ fontSize: 10, padding: '2px 8px' }}>補講</span>
                             )}
                             <ChevronRight size={15} color="var(--ink-muted)" />
                           </div>
                         </div>
+
+                        {course.statusNote && !/^(補講|休講)情報あり$/.test(course.statusNote) && (
+                          <div
+                            className={`status-banner is-${
+                              isCancelled || /休講/.test(course.statusNote)
+                                ? 'cancel'
+                                : /補講/.test(course.statusNote)
+                                  ? 'makeup'
+                                  : 'room'
+                            }`}
+                            style={{ padding: '7px 10px', fontSize: 12.5 }}
+                          >
+                            <span className="status-banner-when" style={{ fontSize: 13 }}>
+                              {course.statusNote}
+                            </span>
+                          </div>
+                        )}
 
                         <div>
                           <div className="mono" style={{ fontSize: 10, color: 'var(--ink-muted)' }}>
