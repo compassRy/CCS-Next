@@ -48,7 +48,7 @@ export function TimetableView({
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
         <div>
           <div className="mono" style={{ fontSize: 10, letterSpacing: '0.12em', color: 'var(--ink-muted)' }}>
-            TIMETABLE · 2026 FALL
+            {portal.profile.year ? `TIMETABLE · ${portal.profile.year}` : 'TIMETABLE'}
           </div>
           <h2 style={{ margin: '2px 0 0', fontSize: 22, fontWeight: 700, letterSpacing: '-0.02em' }}>
             時間割

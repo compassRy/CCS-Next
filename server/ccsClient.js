@@ -718,9 +718,9 @@ function parseDayKey(text) {
   return null;
 }
 
-function normalizeFullwidthDigits(str) {
+function normalizeFullwidth(str) {
   return (str || '')
-    .replace(/[１-６]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+    .replace(/[０-９Ａ-Ｚａ-ｚ]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
     .replace(/Ⅰ/g, '1')
     .replace(/Ⅱ/g, '2')
     .replace(/Ⅲ/g, '3')
@@ -730,7 +730,7 @@ function normalizeFullwidthDigits(str) {
 }
 
 function parsePeriodNumber(text) {
-  const t = normalizeFullwidthDigits(cleanText(text));
+  const t = normalizeFullwidth(cleanText(text));
   if (!t || t.length > 32) return null;
   const direct = t.match(/^(?:第)?([1-6])(?:限|時限|校時|コマ)?(?:\s|$|[\(（~～\-])/);
   if (direct) return Number(direct[1]);
@@ -879,6 +879,110 @@ export function extractCoursesFromHtml(html, pageUrl) {
     courses.push(course);
   };
 
+  // Strategy 0: NGU CCS2 flex-list timetable (#ctl00_ContentMain_ctlGridJikan)
+  const flexRows = $(
+    '#ctl00_ContentMain_ctlGridJikan ul.flex-list > li.flex-row:not(.flex-row-header), .grid_list ul.flex-list > li.flex-row:not(.flex-row-header)'
+  );
+  let foundFlex = 0;
+  flexRows.each((_, rowEl) => {
+    const $row = $(rowEl);
+    const youbiText = cleanText($row.find('.flex-item.youbiname .flex-cell-value').text());
+    const jigenText = cleanText($row.find('.flex-item.jigenname .flex-cell-value').text());
+    const $kamokuVal = $row.find('.flex-item.kamokuname .flex-cell-value').first();
+    if (!$kamokuVal.length) return;
+
+    const day = parseDayKey(youbiText);
+    const period = parsePeriodNumber(jigenText);
+    const title = cleanText($kamokuVal.text());
+    if (!day || !period || !title || isEmptyCourseText(title)) return;
+
+    const $kamokuLink = $kamokuVal.find('a').first();
+    const action = extractActionFromElement($, $kamokuLink, pageUrl);
+    const category = cleanText($row.find('.flex-item.kamoku_bunrui_rname .flex-cell-value').text());
+    const instructor = cleanText($row.find('.flex-item.tantoname .flex-cell-value').text()) || '担当教員';
+    const room = normalizeFullwidth(cleanText($row.find('.flex-item.kyousitu .flex-cell-value').text())) || '教室未定';
+    const creditsRaw = Number.parseFloat(
+      normalizeFullwidth(cleanText($row.find('.flex-item.tani .flex-cell-value').text()))
+    );
+    const credits = Number.isFinite(creditsRaw) && creditsRaw > 0 ? creditsRaw : 2;
+
+    let attendedCount = 0;
+    let totalSessions = 0;
+    let attendanceRate = 0;
+    const syuText = normalizeFullwidth(cleanText($row.find('.flex-item.syucnt .flex-cell-value').text()));
+    const syuMatch = syuText.match(/(\d+)\s*\/\s*(\d+)/);
+    if (syuMatch) {
+      attendedCount = Number(syuMatch[1]);
+      totalSessions = Number(syuMatch[2]);
+      attendanceRate = totalSessions > 0 ? Math.round((attendedCount / totalSessions) * 100) : 0;
+    }
+
+    let status = 'normal';
+    let statusNote;
+    $row.find('.flex-item.infoicons img').each((__, imgEl) => {
+      const src = ($(imgEl).attr('src') || '').toLowerCase();
+      if (!src || src.includes('nonactive')) return;
+      if (src.includes('kyuko')) {
+        status = 'cancelled';
+        statusNote = '休講情報あり';
+      } else if (src.includes('hoko') && !statusNote) {
+        statusNote = '補講情報あり';
+      }
+    });
+
+    const summaryParts = [];
+    if (category) summaryParts.push(`分類: ${category}`);
+    const rep = cleanText($row.find('.flex-item.repanscnt .flex-cell-value').text());
+    const enq = cleanText($row.find('.flex-item.enqanscnt .flex-cell-value').text());
+    const stest = cleanText($row.find('.flex-item.stestkekka .flex-cell-value').text());
+    if (rep) summaryParts.push(`レポート: ${rep}`);
+    if (enq) summaryParts.push(`MinutePaper: ${enq}`);
+    if (stest) summaryParts.push(`小テスト: ${stest}`);
+
+    const buildItem = (d, p) => {
+      const times = NGU_PERIOD_TIMES[p] || NGU_PERIOD_TIMES[1];
+      return {
+        id: `live-${d}-${p}-${title.slice(0, 24)}`,
+        day: d,
+        period: p,
+        startTime: times.start,
+        endTime: times.end,
+        title: title.slice(0, 80),
+        code: category || `CCS-${d.toUpperCase()}${p}`,
+        instructor,
+        campus: inferCampus(room),
+        room,
+        credits,
+        attendanceRate,
+        attendedCount,
+        totalSessions,
+        status,
+        statusNote,
+        syllabusSummary: summaryParts.join(' / '),
+        materials: [],
+        url: action.url,
+        postback: action.postback,
+      };
+    };
+
+    pushCourse(buildItem(day, period));
+    foundFlex++;
+
+    const pairText = normalizeFullwidth(cleanText($row.find('.flex-item.pyoubijigen .flex-cell-value').text()));
+    const pairMatch = pairText.match(/([月火水木金土])\s*([1-6])/);
+    if (pairMatch) {
+      const pairDay = parseDayKey(pairMatch[1]);
+      const pairPeriod = Number(pairMatch[2]);
+      if (pairDay && pairPeriod) {
+        pushCourse(buildItem(pairDay, pairPeriod));
+      }
+    }
+  });
+
+  if (foundFlex > 0) {
+    return courses;
+  }
+
   // Strategy 1 & 2: Innermost data tables (standard & transposed weekly grids)
   $('table').each((_, tbl) => {
     const $tbl = $(tbl);
@@ -970,7 +1074,7 @@ export function extractCoursesFromHtml(html, pageUrl) {
       const m = text.match(/([月火水木金土])(?:曜日?)?\s*[・･\/\-]?\s*([1-6１-６])(?:限|時限|校時)/);
       if (!m) return;
       const day = dayMap[m[1]];
-      const period = Number(normalizeFullwidthDigits(m[2]));
+      const period = Number(normalizeFullwidth(m[2]));
       if (!day || !period) return;
       const anchor = $el.find('a').first();
       const action = extractActionFromElement($, anchor, pageUrl);
@@ -993,11 +1097,90 @@ export function extractCoursesFromHtml(html, pageUrl) {
   return courses;
 }
 
+function isUrgentDate(dateStr) {
+  const m = normalizeFullwidth(dateStr || '').match(/(20\d{2})[\/.-](\d{1,2})[\/.-](\d{1,2})/);
+  if (!m) return false;
+  const due = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 23, 59, 59);
+  const diffDays = (due.getTime() - Date.now()) / (1000 * 60 * 60 * 24);
+  return diffDays >= -1 && diffDays <= 7;
+}
+
 export function extractAssignmentsFromHtml(html, pageUrl) {
   const $ = cheerio.load(html);
   const assignments = [];
   const seen = new Set();
 
+  // Priority 1: NGU CCS2 TODO flex-list (#ctl00_ContentMain_ctlTabelTodo)
+  const $todoContainer = $('#ctl00_ContentMain_ctlTabelTodo, [id*="Todo"].grid_list');
+  const hasTodoGrid = $todoContainer.length > 0;
+  if (hasTodoGrid) {
+    $todoContainer.find('ul.flex-list > li.flex-row:not(.flex-row-header)').each((_, rowEl) => {
+      const $row = $(rowEl);
+      const $courseVal = $row.find('.flex-item.todokamoku .flex-cell-value').first();
+      const courseTitle = cleanText($courseVal.text()) || 'CCS2 課題・TODO';
+      const action = extractActionFromElement($, $courseVal.find('a').first(), pageUrl);
+      const category = cleanText($row.find('.flex-item.category .flex-cell-value').text());
+      const startDate = cleanText($row.find('.flex-item.todostdate .flex-cell-value').text());
+      const endDate = cleanText($row.find('.flex-item.todoeddate .flex-cell-value').text());
+      const subject = cleanText($row.find('.flex-item.todokenmei .flex-cell-value').text());
+      const content = cleanText($row.find('.flex-item.todonaiyou .flex-cell-value').text());
+
+      const title = subject || content.slice(0, 80);
+      if (!title || seen.has(`${courseTitle}|${title}`)) return;
+      seen.add(`${courseTitle}|${title}`);
+
+      const dueDate = endDate || startDate;
+      const dueLabel = endDate ? `${endDate.replace(/^20\d{2}\//, '')} まで` : category || '確認';
+      const urgent =
+        isUrgentDate(endDate) ||
+        /本日|今日|明日|締切|緊急|未提出|提出/.test(`${subject} ${content} ${category}`);
+
+      assignments.push({
+        id: `live-assign-${assignments.length + 1}`,
+        courseTitle: courseTitle.slice(0, 60),
+        title: title.slice(0, 120),
+        dueDate,
+        dueLabel,
+        urgent,
+        completed: false,
+        url: action.url,
+        postback: action.postback,
+      });
+    });
+  }
+
+  // Priority 2: NGU CCS2 Top Page questionnaire section
+  const $leftCol = $('#ctl00_ContentMain_ctlLeftColumn');
+  const hasLeftCol = $leftCol.length > 0;
+  if (hasLeftCol) {
+    $leftCol.find('section.top-class li.top-list__item').each((_, el) => {
+      const $el = $(el);
+      const $a = $el.find('a').first();
+      const action = extractActionFromElement($, $a, pageUrl);
+      const text = cleanText($el.text());
+      if (!text || text.length < 4 || seen.has(`アンケート|${text}`)) return;
+      seen.add(`アンケート|${text}`);
+      const dateMatch = text.match(/(\d{1,2}\/\d{1,2}(?:まで)?)/);
+      const title = cleanText(text.replace(dateMatch?.[0] || '', '')) || text;
+      assignments.push({
+        id: `live-assign-${assignments.length + 1}`,
+        courseTitle: 'アンケート',
+        title: title.slice(0, 120),
+        dueDate: dateMatch ? dateMatch[1] : '',
+        dueLabel: dateMatch ? dateMatch[1] : '回答待ち',
+        urgent: true,
+        completed: false,
+        url: action.url,
+        postback: action.postback,
+      });
+    });
+  }
+
+  if (hasTodoGrid || hasLeftCol) {
+    return assignments.slice(0, 30);
+  }
+
+  // Generic fallback for non-NGU HTML fixtures
   $('tr, li, dl').each((_, el) => {
     const $el = $(el);
     if ($el.find('table').length > 0) return;
@@ -1038,16 +1221,28 @@ export function applyAlertsToCourses(courses, alerts) {
   if (!Array.isArray(courses) || !Array.isArray(alerts) || courses.length === 0 || alerts.length === 0) {
     return;
   }
+  const dayMap = { 月: 'mon', 火: 'tue', 水: 'wed', 木: 'thu', 金: 'fri', 土: 'sat' };
   for (const alert of alerts) {
-    if (alert.type !== 'cancel' && alert.type !== 'room') continue;
+    const slotMatch = normalizeFullwidth(`${alert.course} ${alert.detail}`).match(/\[([月火水木金土])([1-6])\]/);
+    const slotDay = slotMatch ? dayMap[slotMatch[1]] : null;
+    const slotPeriod = slotMatch ? Number(slotMatch[2]) : null;
+
     for (const course of courses) {
       if (!course.title || course.title.length < 2) continue;
       const matchesTitle =
         alert.course.includes(course.title) ||
         alert.detail.includes(course.title) ||
         course.title.includes(alert.course);
-      if (matchesTitle) {
-        course.status = alert.type === 'cancel' ? 'cancelled' : 'room_changed';
+      const matchesSlot = Boolean(slotDay && slotPeriod && course.day === slotDay && course.period === slotPeriod);
+      if (!matchesTitle && !matchesSlot) continue;
+
+      if (alert.type === 'cancel') {
+        course.status = 'cancelled';
+        course.statusNote = alert.detail;
+      } else if (alert.type === 'room') {
+        course.status = 'room_changed';
+        course.statusNote = alert.detail;
+      } else if (alert.type === 'makeup' && !course.statusNote) {
         course.statusNote = alert.detail;
       }
     }
@@ -1105,6 +1300,17 @@ function mergePortalPayloads(target, source, idPrefix) {
 }
 
 function mergeTimetableDataIntoPortal(target, source) {
+  if (source.profile) {
+    if (source.profile.year) target.profile.year = source.profile.year;
+    if (typeof source.profile.gpa === 'number') target.profile.gpa = source.profile.gpa;
+    if (typeof source.profile.earnedCredits === 'number') {
+      target.profile.earnedCredits = source.profile.earnedCredits;
+    }
+    if (typeof source.profile.requiredCredits === 'number') {
+      target.profile.requiredCredits = source.profile.requiredCredits;
+    }
+  }
+
   const seenCourses = new Set(target.courses.map((c) => `${c.day}|${c.period}|${c.title}`));
   for (const course of source.courses || []) {
     const key = `${course.day}|${course.period}|${course.title}`;
@@ -1142,7 +1348,9 @@ function pickTimetableCandidates(menuLinks) {
     const label = link.label || '';
     const url = link.url || '';
     let score = 0;
-    if (/My時間割|マイ時間割|個人時間割|時間割表|時間割/.test(label) && !/検索|シラバス検索|変更/.test(label)) {
+    if (/JP02001\.aspx/i.test(url)) {
+      score = 120;
+    } else if (/My時間割|マイ時間割|個人時間割|時間割表|時間割/.test(label) && !/検索|シラバス検索|変更/.test(label)) {
       score = 100;
     } else if (/スケジュール|履修確認|履修状況/.test(label) || /timetable|jikanwari|schedule|rishu/i.test(url)) {
       score = 60;
@@ -1238,16 +1446,169 @@ function extractPageStructureSummary(role, pageUrl, html) {
   };
 }
 
+function extractAcademicProfileFromHtml($) {
+  const out = {};
+  const yearText = cleanText($('#ctl00_ContentMain_ctlLabelThisYear').text());
+  const springSelected = $('#ctl00_ContentMain_ctlBtnSpring').hasClass('selected');
+  const autumnSelected = $('#ctl00_ContentMain_ctlBtnAutumn').hasClass('selected');
+  const term = springSelected ? '春学期' : autumnSelected ? '秋学期' : '';
+  if (yearText) {
+    out.year = term ? `${yearText} / ${term}` : yearText;
+  }
+
+  const $tani = $('#ctl00_ContentMain_ctlGridTani');
+  if ($tani.length) {
+    $tani.find('tr').each((_, tr) => {
+      const cells = $(tr)
+        .find('th, td')
+        .map((__, c) => cleanText($(c).text()))
+        .get();
+      if (cells.length === 0) return;
+      if (cells[0] === '合計' && cells.length >= 5) {
+        const taking = Number.parseFloat(normalizeFullwidth(cells[2]));
+        const earned = Number.parseFloat(normalizeFullwidth(cells[3]));
+        const lacking = Number.parseFloat(normalizeFullwidth(cells[4]));
+        if (Number.isFinite(earned)) {
+          out.earnedCredits = earned;
+          const totalReq =
+            (Number.isFinite(taking) ? taking : 0) + earned + (Number.isFinite(lacking) ? lacking : 0);
+          out.requiredCredits = totalReq > 0 ? totalReq : 124;
+        }
+      } else if (cells[0].toUpperCase() === 'GPA' && cells.length >= 2) {
+        const gpaVal = Number.parseFloat(normalizeFullwidth(cells[1]));
+        if (Number.isFinite(gpaVal)) {
+          out.gpa = gpaVal;
+        }
+      }
+    });
+  }
+  return out;
+}
+
+function extractNguTopAlerts($, pageUrl) {
+  const alerts = [];
+  const $banner = $('#ctl00_ContentMain_ctlMBanner');
+  if (!$banner.length) return null;
+
+  $banner.find('li.top-list__item').each((_, el) => {
+    const $li = $(el);
+    const $a = $li.find('a').first();
+    const action = extractActionFromElement($, $a, pageUrl);
+    const date = cleanText($li.find('.top-class__date').text()) || '新着';
+    const $titleClone = $li.find('.top-class__title').first().clone();
+    const badge = cleanText($titleClone.find('.top-list__notice').text());
+    $titleClone.find('.top-list__notice').remove();
+    const course = cleanText($titleClone.text()) || cleanText($li.text());
+    if (!course) return;
+
+    const type = /休講/.test(badge) ? 'cancel' : /補講/.test(badge) ? 'makeup' : 'room';
+    alerts.push({
+      id: `live-alert-${alerts.length + 1}`,
+      type,
+      course,
+      detail: `${date} ${course}${badge ? `（${badge}）` : ''}`,
+      date,
+      url: action.url,
+      postback: action.postback,
+    });
+  });
+
+  return alerts.slice(0, 8);
+}
+
+function extractNguLeftColumnNotices($, pageUrl) {
+  const $left = $('#ctl00_ContentMain_ctlLeftColumn');
+  if (!$left.length) return null;
+
+  const notices = [];
+  const seen = new Set();
+
+  // 1. Contact box (授業連絡 / 学校から)
+  $left.find('section.top-contact li.top-list__item').each((_, el) => {
+    const $li = $(el);
+    const $a = $li.find('a').first();
+    const action = extractActionFromElement($, $a, pageUrl);
+    const $titleClone = $li.find('.top-contact__title').first().clone();
+    const badgeText = cleanText($titleClone.find('.top-list__notice').text());
+    $titleClone.find('.top-list__notice').remove();
+    const titleText = cleanText($titleClone.text());
+    if (!titleText) return;
+
+    const meta = cleanText($li.find('.top-contact__date').text());
+    const dateMatch = meta.match(/(\d{4}[\/.-]\d{1,2}[\/.-]\d{1,2}|\d{1,2}\/\d{1,2})\s*$/);
+    const date = dateMatch ? dateMatch[1] : '新着';
+    const sender = cleanText(meta.replace(dateMatch?.[0] || '', '')) || 'CCS連絡BOX';
+    const key = `${titleText}|${action.url || ''}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+
+    const isImportant = /重要|必読/.test(`${titleText} ${badgeText}`);
+    notices.push({
+      id: `live-notice-${notices.length + 1}`,
+      title: titleText.slice(0, 120),
+      summary: `${sender} · ${date} — ${titleText}`.slice(0, 220),
+      date,
+      category: isImportant ? 'important' : classifyNoticeCategory(`${titleText} ${sender}`),
+      sender,
+      unread: /未読/.test(badgeText),
+      url: action.url,
+      postback: action.postback,
+    });
+  });
+
+  // 2. BBS (新着・重要・学生掲示板・ランキング)
+  $left.find('section.top-bbs ul.top-list li.top-list__item').each((_, el) => {
+    const $li = $(el);
+    const $a = $li.find('a').first();
+    const action = extractActionFromElement($, $a, pageUrl);
+    const $titleClone = $li.find('.top-bbs__title').first().clone();
+    const badgeText = cleanText($titleClone.find('.top-list__notice').text());
+    $titleClone.find('.top-list__notice').remove();
+    const titleText = cleanText($titleClone.text());
+    if (!titleText) return;
+
+    const meta = cleanText($li.find('.top-bbs__date').text());
+    const dateMatch = meta.match(/^(\d{4}[\/.-]\d{1,2}[\/.-]\d{1,2}|\d{1,2}\/\d{1,2})/);
+    const date = dateMatch ? dateMatch[1] : '新着';
+    const sender = cleanText(meta.replace(dateMatch?.[0] || '', '')) || '掲示板';
+    const key = `${titleText}|${action.url || ''}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+
+    const isImportant = /重要|必読/.test(`${badgeText} ${titleText}`);
+    notices.push({
+      id: `live-notice-${notices.length + 1}`,
+      title: titleText.slice(0, 120),
+      summary: `${sender} · ${date} — ${titleText}`.slice(0, 220),
+      date,
+      category: isImportant ? 'important' : classifyNoticeCategory(`${titleText} ${sender}`),
+      sender,
+      unread: /未読/.test(badgeText),
+      url: action.url,
+      postback: action.postback,
+    });
+  });
+
+  return notices.slice(0, 40);
+}
+
 export function parsePortalPage(html, pageUrl, loginId = '') {
   const $ = cheerio.load(html);
   const title = cleanText($('title').text()) || '名古屋学院大学 CCS2';
 
   // Detect user name if displayed in header/welcome block
   let userName = '';
-  const bodyTextSample = cleanText($('header, .head_area, #header, [id*="Header"], [id*="User"], [id*="Name"]').text());
-  const nameMatch = bodyTextSample.match(/([^\s　]{2,12}(?:\s+[^\s　]{1,10})?)\s*(?:さん|様)/);
-  if (nameMatch) {
-    userName = nameMatch[1].trim();
+  const bodyTextSample = cleanText(
+    $('header#ctl00_ctlHeader, header, .head_area, #header, [id*="Header"], [id*="User"], [id*="Name"]').text()
+  );
+  const greetMatch = bodyTextSample.match(/こんにちは[、,\s]*([^\s　]{1,12}(?:[\s　]+[^\s　]{1,10})?)\s*(?:さん|様)/);
+  if (greetMatch) {
+    userName = greetMatch[1].trim();
+  } else {
+    const nameMatch = bodyTextSample.match(/([^\s　]{2,12}(?:[\s　]+[^\s　]{1,10})?)\s*(?:さん|様)/);
+    if (nameMatch) {
+      userName = nameMatch[1].replace(/^こんにちは[、,\s]*/, '').trim();
+    }
   }
 
   // Extract navigation links & postback actions
@@ -1275,57 +1636,67 @@ export function parsePortalPage(html, pageUrl, loginId = '') {
     });
   });
 
-  // Extract notices/announcements heuristically from lists & tables
-  const notices = [];
-  const seenNotices = new Set();
+  // Extract notices: prefer NGU Top left-column structure; skip generic heuristic on NGU timetable/TODO pages
+  let notices = extractNguLeftColumnNotices($, pageUrl);
+  const isNguTimetablePage = $('#ctl00_ContentMain_ctlGridJikan, #ctl00_ContentMain_ctlTabelTodo').length > 0;
+  if (!notices && isNguTimetablePage) {
+    notices = [];
+  }
+  if (!notices) {
+    notices = [];
+    const seenNotices = new Set();
 
-  $('tr, li, dl').each((_, el) => {
-    const $el = $(el);
-    // Avoid huge container rows
-    if ($el.find('table').length > 0) return;
-    const text = cleanText($el.text());
-    if (text.length < 10 || text.length > 300) return;
+    $('tr, li, dl').each((_, el) => {
+      const $el = $(el);
+      if ($el.find('table').length > 0) return;
+      const text = cleanText($el.text());
+      if (text.length < 10 || text.length > 300) return;
 
-    const dateMatch = text.match(/(20\d{2}[\/.-]\d{1,2}[\/.-]\d{1,2}|\d{1,2}[\/月]\d{1,2}日?)/);
-    const anchor = $el.find('a').first();
-    const anchorText = cleanText(anchor.text());
-    const hasKeyword = /休講|補講|教室変更|お知らせ|連絡|募集|履修|試験|レポート|提出|説明会|案内|重要/.test(text);
+      const dateMatch = text.match(/(20\d{2}[\/.-]\d{1,2}[\/.-]\d{1,2}|\d{1,2}[\/月]\d{1,2}日?)/);
+      const anchor = $el.find('a').first();
+      const anchorText = cleanText(anchor.text());
+      const hasKeyword = /休講|補講|教室変更|お知らせ|連絡|募集|履修|試験|レポート|提出|説明会|案内|重要/.test(text);
 
-    if (!dateMatch && !hasKeyword) return;
+      if (!dateMatch && !hasKeyword) return;
 
-    const titleText = anchorText && anchorText.length >= 4 ? anchorText : text.replace(dateMatch?.[0] || '', '').trim();
-    if (!titleText || titleText.length < 4 || seenNotices.has(titleText)) return;
-    seenNotices.add(titleText);
+      const titleText = anchorText && anchorText.length >= 4 ? anchorText : text.replace(dateMatch?.[0] || '', '').trim();
+      if (!titleText || titleText.length < 4 || seenNotices.has(titleText)) return;
+      seenNotices.add(titleText);
 
-    const action = extractActionFromElement($, anchor, pageUrl);
+      const action = extractActionFromElement($, anchor, pageUrl);
 
-    notices.push({
-      id: `live-notice-${notices.length + 1}`,
-      title: titleText.slice(0, 120),
-      summary: text.slice(0, 220),
-      date: dateMatch ? dateMatch[1] : '新着',
-      category: classifyNoticeCategory(text),
-      sender: 'CCS2 ポータル',
-      unread: /未読|NEW|新着/i.test(text),
-      url: action.url,
-      postback: action.postback,
+      notices.push({
+        id: `live-notice-${notices.length + 1}`,
+        title: titleText.slice(0, 120),
+        summary: text.slice(0, 220),
+        date: dateMatch ? dateMatch[1] : '新着',
+        category: classifyNoticeCategory(text),
+        sender: 'CCS2 ポータル',
+        unread: /未読|NEW|新着/i.test(text),
+        url: action.url,
+        postback: action.postback,
+      });
     });
-  });
+  }
 
-  // Extract class alerts specifically
-  const alerts = notices
-    .filter((n) => n.category === 'class_change')
-    .slice(0, 8)
-    .map((n, idx) => ({
-      id: `live-alert-${idx + 1}`,
-      type: /休講/.test(n.summary) ? 'cancel' : /補講/.test(n.summary) ? 'makeup' : 'room',
-      course: n.title,
-      detail: n.summary,
-      date: n.date,
-      url: n.url,
-      postback: n.postback,
-    }));
+  // Extract class alerts: prefer NGU Top banner, fall back to notice classification
+  let alerts = extractNguTopAlerts($, pageUrl);
+  if (!alerts) {
+    alerts = notices
+      .filter((n) => n.category === 'class_change')
+      .slice(0, 8)
+      .map((n, idx) => ({
+        id: `live-alert-${idx + 1}`,
+        type: /休講/.test(n.summary) ? 'cancel' : /補講/.test(n.summary) ? 'makeup' : 'room',
+        course: n.title,
+        detail: n.summary,
+        date: n.date,
+        url: n.url,
+        postback: n.postback,
+      }));
+  }
 
+  const academicProfile = extractAcademicProfileFromHtml($);
   const courses = extractCoursesFromHtml(html, pageUrl);
   const assignments = extractAssignmentsFromHtml(html, pageUrl);
   applyAlertsToCourses(courses, alerts);
@@ -1343,6 +1714,7 @@ export function parsePortalPage(html, pageUrl, loginId = '') {
       name: userName || loginId,
       campus: '名古屋学院大学',
       department: 'CCS2 ライブ接続中',
+      ...academicProfile,
     },
     courses,
     assignments,

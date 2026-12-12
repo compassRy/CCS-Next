@@ -205,3 +205,165 @@ test('CcsSessionClient.buildEnrichedPortal expands frames and auto-fetches timet
   assert.equal(serialized.includes('名学 太郎'), false);
   assert.equal(serialized.includes('[USER_NAME]'), true);
 });
+
+test('CcsSessionClient parses exact NGU CCS2 TP01001.aspx and JP02001.aspx flex-list DOM without nav pollution', async () => {
+  const client = new CcsSessionClient();
+  client.userId = '24010842';
+  client.authenticated = true;
+  const topUrl = 'https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Top/TP01001.aspx';
+  const ttUrl = 'https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Jugyo/JP02001.aspx';
+  client.homeUrl = topUrl;
+
+  const tpHtml = `
+    <html>
+      <head><title>名古屋学院大学 キャンパスコミュニケーションサービス</title></head>
+      <body>
+        <header id="ctl00_ctlHeader">こんにちは、名学 太郎さん 前回ログイン日時 2026/12/12</header>
+        <nav>
+          <ul>
+            <li><a href="../Jugyo/JP02001.aspx">時間割・TODO</a></li>
+            <li><a href="../Jugyo/JP40001.aspx">履修科目</a></li>
+            <li><a href="../Joho/KJ01001.aspx">個人情報</a></li>
+          </ul>
+        </nav>
+        <div id="ctl00_ContentMain_ctlMBanner">
+          <ul class="top-list">
+            <li class="top-list__item">
+              <a href="../Jugyo/JP03001.aspx?jugyou_id=101">
+                <div class="top-class__date">12/24</div>
+                <div class="top-class__title">[木1]地域ゼミ<span class="top-list__notice">補講</span></div>
+              </a>
+            </li>
+          </ul>
+        </div>
+        <div id="ctl00_ContentMain_ctlLeftColumn">
+          <section class="top-contact">
+            <ul class="top-list">
+              <li class="top-list__item">
+                <a href="TP10011.aspx?ren_seq=1">
+                  <div class="top-contact__title">【重要】作文課題について<span class="top-list__notice">未読</span></div>
+                  <div class="top-contact__date">[月2]日本語表現 12/09</div>
+                </a>
+              </li>
+            </ul>
+          </section>
+          <section class="top-bbs">
+            <ul class="top-list">
+              <li class="top-list__item">
+                <a href="TP11011.aspx?keiji_seq=2">
+                  <div class="top-bbs__date">12/11 広報室</div>
+                  <div class="top-bbs__title">学内イベントのご案内<span class="top-list__notice">未読</span></div>
+                </a>
+              </li>
+            </ul>
+          </section>
+        </div>
+      </body>
+    </html>
+  `;
+
+  const jpHtml = `
+    <html>
+      <body>
+        <span id="ctl00_ContentMain_ctlLabelThisYear">2026年度</span>
+        <a id="ctl00_ContentMain_ctlBtnSpring">春学期</a>
+        <a id="ctl00_ContentMain_ctlBtnAutumn" class="selected">秋学期</a>
+        <div id="ctl00_ContentMain_ctlGridJikan" class="grid_list">
+          <ul class="flex-list">
+            <li class="flex-row flex-row-header">
+              <div class="flex-item youbiname"><div class="flex-cell-value">曜日</div></div>
+            </li>
+            <li class="flex-row">
+              <div class="flex-item youbiname"><div class="flex-cell-value">月</div></div>
+              <div class="flex-item jigenname"><div class="flex-cell-value">２</div></div>
+              <div class="flex-item kamokuname"><div class="flex-cell-value"><a href="JP03001.aspx?jugyou_id=78815">日本語表現</a></div></div>
+              <div class="flex-item kamoku_bunrui_rname"><div class="flex-cell-value">ス／言語</div></div>
+              <div class="flex-item tantoname"><div class="flex-cell-value"><a href="JP30002.aspx?kyoin=00O59">原</a></div></div>
+              <div class="flex-item kyousitu"><div class="flex-cell-value">曙６１５</div></div>
+              <div class="flex-item pyoubijigen"><div class="flex-cell-value">&nbsp;</div></div>
+              <div class="flex-item infoicons"><div class="flex-cell-value"><img src="../../../Common/Images/Service/Icons/info-kyuko-icon_nonactive.png" /></div></div>
+              <div class="flex-item syucnt"><div class="flex-cell-value">11/12</div></div>
+              <div class="flex-item tani"><div class="flex-cell-value">2</div></div>
+              <div class="flex-item repanscnt"><div class="flex-cell-value">&nbsp;</div></div>
+              <div class="flex-item enqanscnt"><div class="flex-cell-value">&nbsp;</div></div>
+              <div class="flex-item stestkekka"><div class="flex-cell-value">&nbsp;</div></div>
+            </li>
+          </ul>
+        </div>
+        <div id="ctl00_ContentMain_ctlTabelTodo" class="grid_list">
+          <ul class="flex-list">
+            <li class="flex-row flex-row-header">
+              <div class="flex-item todokamoku"><div class="flex-cell-value">科目/区分</div></div>
+            </li>
+            <li class="flex-row">
+              <div class="flex-item todokamoku"><div class="flex-cell-value"><a href="JP03001.aspx?jugyou_id=79900">データ表現技法</a></div></div>
+              <div class="flex-item category"><div class="flex-cell-value">レポート</div></div>
+              <div class="flex-item todostdate"><div class="flex-cell-value">2026/12/12</div></div>
+              <div class="flex-item todoeddate"><div class="flex-cell-value">2027/01/11</div></div>
+              <div class="flex-item todokenmei"><div class="flex-cell-value">予習課題提出</div></div>
+              <div class="flex-item todonaiyou"><div class="flex-cell-value">期限までに提出してください</div></div>
+            </li>
+          </ul>
+        </div>
+        <table id="ctl00_ContentMain_ctlGridTani">
+          <tr><th>分類</th><th>履修中科目数</th><th>履修中単位数</th><th>修得単位数</th><th>不足単位数</th></tr>
+          <tr><td>合計</td><td>12</td><td>22</td><td>24</td><td>78</td></tr>
+          <tr><td>GPA</td><td>2.64</td></tr>
+        </table>
+      </body>
+    </html>
+  `;
+
+  client.fetchSubresource = async (url) => {
+    if (url === ttUrl) {
+      return { status: 200, url, contentType: 'text/html', html: jpHtml, formState: null };
+    }
+    throw new Error(`Unexpected fetch: ${url}`);
+  };
+
+  const portal = await client.buildEnrichedPortal(tpHtml, topUrl);
+
+  // Profile & academic summary
+  assert.equal(portal.profile.name, '名学 太郎');
+  assert.equal(portal.profile.year, '2026年度 / 秋学期');
+  assert.equal(portal.profile.gpa, 2.64);
+  assert.equal(portal.profile.earnedCredits, 24);
+  assert.equal(portal.profile.requiredCredits, 124);
+
+  // Courses from flex-list
+  assert.equal(portal.courses.length, 1);
+  assert.equal(portal.courses[0].day, 'mon');
+  assert.equal(portal.courses[0].period, 2);
+  assert.equal(portal.courses[0].title, '日本語表現');
+  assert.equal(portal.courses[0].room, '曙615');
+  assert.equal(portal.courses[0].campus, 'しろとり');
+  assert.equal(portal.courses[0].instructor, '原');
+  assert.equal(portal.courses[0].credits, 2);
+  assert.equal(portal.courses[0].attendedCount, 11);
+  assert.equal(portal.courses[0].totalSessions, 12);
+  assert.equal(portal.courses[0].attendanceRate, 92);
+  assert.equal(portal.courses[0].url, 'https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Jugyo/JP03001.aspx?jugyou_id=78815');
+
+  // Assignments from ctlTabelTodo (no nav pollution)
+  assert.equal(portal.assignments.length, 1);
+  assert.equal(portal.assignments[0].courseTitle, 'データ表現技法');
+  assert.equal(portal.assignments[0].title, '予習課題提出');
+  assert.equal(portal.assignments[0].dueLabel, '01/11 まで');
+  assert.equal(portal.assignments[0].urgent, true);
+
+  // Notices from ctlLeftColumn (no nav items like 時間割・TODO or 個人情報)
+  assert.equal(portal.notices.length, 2);
+  assert.equal(portal.notices[0].title, '【重要】作文課題について');
+  assert.equal(portal.notices[0].sender, '[月2]日本語表現');
+  assert.equal(portal.notices[0].date, '12/09');
+  assert.equal(portal.notices[0].unread, true);
+  assert.equal(portal.notices[1].sender, '広報室');
+  assert.equal(portal.notices[1].date, '12/11');
+  assert.equal(portal.notices.some((n) => n.title === '時間割・TODO' || n.title === '個人情報'), false);
+
+  // Alerts from ctlMBanner
+  assert.equal(portal.alerts.length, 1);
+  assert.equal(portal.alerts[0].type, 'makeup');
+  assert.equal(portal.alerts[0].course, '[木1]地域ゼミ');
+  assert.equal(portal.alerts[0].date, '12/24');
+});

@@ -70,8 +70,25 @@ export function HomeView({
     .filter((c) => c.day === todayKey)
     .sort((a, b) => a.period - b.period);
 
+  const fallbackDay =
+    todayCourses.length === 0
+      ? (['mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const).find((d) =>
+          portal.courses.some((c) => c.day === d)
+        ) || null
+      : null;
+
+  const displayCourses =
+    todayCourses.length > 0
+      ? todayCourses
+      : fallbackDay
+        ? portal.courses.filter((c) => c.day === fallbackDay).sort((a, b) => a.period - b.period)
+        : [];
+
   const nextCourse =
-    todayCourses.find((c) => c.status !== 'cancelled') || portal.courses[0] || null;
+    todayCourses.find((c) => c.status !== 'cancelled') ||
+    displayCourses.find((c) => c.status !== 'cancelled') ||
+    portal.courses[0] ||
+    null;
 
   const pendingAssignments = portal.assignments.filter((a) => !a.completed);
 
@@ -109,7 +126,7 @@ export function HomeView({
         >
           {portal.profile.name}
           <span style={{ fontSize: 14, fontWeight: 500, color: 'var(--ink-muted)', marginLeft: 8 }}>
-            {portal.mode === 'live' ? 'CCS2 Live' : portal.profile.year}
+            {portal.profile.year || (portal.mode === 'live' ? 'CCS2 Live' : '')}
           </span>
         </h2>
       </motion.section>
@@ -291,18 +308,20 @@ export function HomeView({
         </motion.section>
       )}
 
-      {/* Today's Timeline */}
-      {todayCourses.length > 0 && (
+      {/* Today's / Next Day's Timeline */}
+      {displayCourses.length > 0 && (
         <motion.section variants={fadeUp}>
           <div className="section-header">
-            <span className="section-title">今日の時間割</span>
+            <span className="section-title">
+              {todayCourses.length > 0 ? '今日の時間割' : '次の授業日の時間割'}
+            </span>
             <button type="button" className="section-link" onClick={() => onJumpTab('timetable')}>
               すべて見る <ChevronRight size={14} />
             </button>
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {todayCourses.map((course) => {
+            {displayCourses.map((course) => {
               const isCancelled = course.status === 'cancelled';
               return (
                 <motion.button
