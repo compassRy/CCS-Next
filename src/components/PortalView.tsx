@@ -57,11 +57,6 @@ export function PortalView({
       <div className="card dot-surface profile-hero-card">
         <div style={{ minWidth: 0, flex: 1 }}>
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-            {portal.mode === 'demo' && (
-              <span className="tag tag-solid mono" style={{ fontSize: 10 }}>
-                DEMO
-              </span>
-            )}
             <span className="mono" style={{ fontSize: 12.5, color: 'var(--ink-muted)', letterSpacing: '0.04em' }}>
               {portal.profile.loginId}
             </span>
@@ -178,8 +173,8 @@ export function PortalView({
         )}
       </div>
 
-      {/* Live Document Reader Button when connected to real CCS */}
-      {portal.mode === 'live' && portal.cleanDocument && (
+      {/* Live Document Reader Button when available */}
+      {portal.cleanDocument && (
         <motion.button
           type="button"
           whileTap={{ scale: 0.985 }}

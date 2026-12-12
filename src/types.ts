@@ -186,7 +186,7 @@ export interface StudentProfile {
 }
 
 export interface PortalPayload {
-  mode: 'demo' | 'live';
+  mode: 'live';
   pageUrl?: string;
   pageTitle?: string;
   fetchedAt: string;

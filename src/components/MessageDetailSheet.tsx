@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { BottomSheet } from './BottomSheet';
+import { isDirectCcsSubmissionUrl } from '../utils/ccsLinks';
 import type { CcsMessageDetail, CcsMessageItem, PostbackAction } from '../types';
 
 export interface MessageDetailContentProps {
@@ -239,7 +240,7 @@ export function MessageDetailContent({
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <div className="section-title">関連リンク</div>
               {detail.links.map((link) =>
-                link.isExternal ? (
+                link.isExternal || isDirectCcsSubmissionUrl(link.url, link.label) ? (
                   <a
                     key={link.url}
                     href={link.url}

@@ -11,7 +11,6 @@ import {
   Moon,
   Sliders,
   Smartphone,
-  Sparkles,
   Sun,
 } from 'lucide-react';
 import type { PortalPayload, ThemeMode } from '../types';
@@ -229,7 +228,7 @@ export function SettingsView({
               </motion.button>
             )}
 
-            {portal.mode === 'live' && onCopyDiagnostics && (
+            {onCopyDiagnostics && (
               <>
                 <div className="hairline" style={{ margin: '0 12px', width: 'auto' }} />
                 <motion.button
@@ -303,11 +302,6 @@ export function SettingsView({
                   {portal.profile.year ? ` · ${portal.profile.year}` : ''}
                 </div>
               </div>
-              {portal.mode === 'demo' && (
-                <span className="tag tag-solid mono" style={{ fontSize: 10 }}>
-                  DEMO
-                </span>
-              )}
             </div>
 
             <motion.button
@@ -316,8 +310,8 @@ export function SettingsView({
               onClick={onLogout}
               className="btn-secondary"
             >
-              {portal.mode === 'demo' ? <Sparkles size={15} /> : <LogOut size={15} />}
-              <span>{portal.mode === 'demo' ? 'デモを終了してログイン画面へ' : 'ログアウト'}</span>
+              <LogOut size={15} />
+              <span>ログアウト</span>
             </motion.button>
           </div>
         </section>

@@ -13,12 +13,7 @@ import {
   Settings,
   Sun,
 } from 'lucide-react';
-import {
-  DEMO_MESSAGES,
-  DEMO_MESSAGE_DETAILS,
-  DEMO_PORTAL_DATA,
-  buildDemoCourseDetail,
-} from './data/demoData';
+import { isDirectCcsSubmissionUrl } from './utils/ccsLinks';
 import { LoginScreen } from './components/LoginScreen';
 import { HomeView } from './components/HomeView';
 import { TimetableView } from './components/TimetableView';
@@ -62,33 +57,6 @@ function checkStandaloneMode(): boolean {
   if (typeof window === 'undefined') return false;
   if (window.matchMedia('(display-mode: standalone)').matches) return true;
   return Boolean((window.navigator as { standalone?: boolean }).standalone);
-}
-
-function buildDemoMessageList(items: CcsMessageItem[], folder: MessageFolder): CcsMessageListData {
-  const counts = {
-    all: items.filter((m) => m.unread).length,
-    jugyou: items.filter((m) => m.unread && m.category === '授業連絡').length,
-    hitudoku: items.filter((m) => m.unread && m.category === '必読情報').length,
-    soudan: items.filter((m) => m.unread && m.kind === 'inquiry').length,
-    reply: 0,
-  };
-  const filtered = items.filter((m) => {
-    if (folder === 'all') return true;
-    if (folder === 'jugyou') return m.category === '授業連絡';
-    if (folder === 'hitudoku') return m.category === '必読情報';
-    if (folder === 'soudan') return m.kind === 'inquiry';
-    return false;
-  });
-  return {
-    folder,
-    page: 1,
-    totalPages: 1,
-    hasPrev: false,
-    hasNext: false,
-    counts,
-    messages: filtered,
-    composeUrl: null,
-  };
 }
 
 function getTodayDayKey(): DayKey {
@@ -231,7 +199,6 @@ export function App() {
   const [messagesCache, setMessagesCache] = useState<Record<string, CcsMessageListData>>({});
   const [messagesLoading, setMessagesLoading] = useState(false);
   const [messagesError, setMessagesError] = useState<string | null>(null);
-  const [demoMessages, setDemoMessages] = useState<CcsMessageItem[]>(() => structuredClone(DEMO_MESSAGES));
 
   // Message Detail sheet state
   const [messageDetailOpen, setMessageDetailOpen] = useState(false);
@@ -389,22 +356,8 @@ export function App() {
     showToast('CCSに接続しました');
   };
 
-  const handleEnterDemo = () => {
-    setActiveCourse(null);
-    setCourseDetailCache({});
-    setDemoMessages(structuredClone(DEMO_MESSAGES));
-    setMessagesCache({});
-    setMessageFolder('all');
-    setMessagePage(1);
-    setPortal(structuredClone(DEMO_PORTAL_DATA));
-    setActiveTab('home');
-    showToast('デモモードで起動しました');
-  };
-
   const handleLogout = async () => {
-    if (portal?.mode === 'live') {
-      await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
-    }
+    await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
     setPortal(null);
     setActiveCourse(null);
     setCourseDetailCache({});
@@ -422,27 +375,22 @@ export function App() {
     if (!portal || refreshing) return;
     setRefreshing(true);
     try {
-      if (portal.mode === 'live') {
-        const res = await fetch('/api/portal/home');
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          throw new Error(data.error || '更新に失敗しました');
-        }
-        setPortal(normalizeLivePayload(data.portal));
-        setCourseDetailCache({});
-        if (activeCourse?.url) {
-          void loadCourseDetail(activeCourse, true);
-        }
-        setMessagesCache({});
-        void loadMessages(messageFolder, messagePage, { force: true, silent: true });
-        if (messageFolder !== 'all' || messagePage !== 1) {
-          void loadMessages('all', 1, { force: true, silent: true });
-        }
-        showToast('CCSの最新情報を取得しました');
-      } else {
-        await new Promise((r) => setTimeout(r, 450));
-        showToast('最新状態です（デモモード）');
+      const res = await fetch('/api/portal/home');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || '更新に失敗しました');
       }
+      setPortal(normalizeLivePayload(data.portal));
+      setCourseDetailCache({});
+      if (activeCourse?.url) {
+        void loadCourseDetail(activeCourse, true);
+      }
+      setMessagesCache({});
+      void loadMessages(messageFolder, messagePage, { force: true, silent: true });
+      if (messageFolder !== 'all' || messagePage !== 1) {
+        void loadMessages('all', 1, { force: true, silent: true });
+      }
+      showToast('CCSの最新情報を取得しました');
     } catch (err) {
       showToast(err instanceof Error ? err.message : '更新エラー');
     } finally {
@@ -531,32 +479,6 @@ export function App() {
   const handleSelectMessage = (msg: CcsMessageItem) => {
     const inlineOnDesktop = isDesktop && activeTab === 'messages';
     setSelectedMessagePreview(msg);
-    if (!portal || portal.mode !== 'live') {
-      setMessageDetailOpen(!inlineOnDesktop);
-      setMessageDetailLoading(false);
-      setMessageDetailError(null);
-      setMessageDetail(
-        DEMO_MESSAGE_DETAILS[msg.id] || {
-          kind: msg.kind,
-          subject: msg.subject,
-          sender: msg.sender,
-          courseName: msg.courseName,
-          sentAt: msg.date,
-          deadline: msg.deadline,
-          body: 'デモメッセージです。CCSログイン後に実際の本文を確認できます。',
-          links: [],
-          attachments: [],
-          replies: [],
-        }
-      );
-      if (msg.unread) {
-        setDemoMessages((prev) =>
-          prev.map((m) => (m.id === msg.id ? { ...m, unread: false, statusText: '' } : m))
-        );
-      }
-      return;
-    }
-
     if (!msg.url) {
       showToast('このメッセージのURLが取得できませんでした');
       return;
@@ -615,8 +537,9 @@ export function App() {
     url?: string | null,
     postback?: PostbackAction | null
   ) => {
-    if (!portal || portal.mode !== 'live') {
-      showToast('CCSログイン時に実ページを開けます');
+    if (!portal) return;
+    if (!postback && url && isDirectCcsSubmissionUrl(url)) {
+      window.open(url, '_blank', 'noopener,noreferrer');
       return;
     }
     setReaderOpen(true);
@@ -668,19 +591,11 @@ export function App() {
       setActiveTab('messages');
       return;
     }
-    if (portal?.mode === 'live') {
-      handleOpenLiveLink(item.url, item.postback);
+    if (targetUrl && isDirectCcsSubmissionUrl(targetUrl, item.label)) {
+      window.open(targetUrl, '_blank', 'noopener,noreferrer');
       return;
     }
-    if (/時間割|シラバス|出席/.test(item.label)) {
-      setActiveTab('timetable');
-      return;
-    }
-    if (/休講|お知らせ/.test(item.label)) {
-      setActiveTab('notices');
-      return;
-    }
-    showToast(`「${item.label}」は実際のCCSログイン後に利用できます`);
+    handleOpenLiveLink(item.url, item.postback);
   };
 
   const handleCopyDiagnostics = async () => {
@@ -763,19 +678,13 @@ export function App() {
   const unreadNoticeCount = portal ? portal.notices.filter((n) => n.unread).length : 0;
   const currentReaderDoc = readerHistory.length > 0 ? readerHistory[readerHistory.length - 1] : null;
 
-  const activeMessagesData: CcsMessageListData | null =
-    portal?.mode === 'live'
-      ? messagesCache[`${messageFolder}:${messagePage}`] || null
-      : portal
-        ? buildDemoMessageList(demoMessages, messageFolder)
-        : null;
+  const activeMessagesData: CcsMessageListData | null = portal
+    ? messagesCache[`${messageFolder}:${messagePage}`] || null
+    : null;
 
-  const allMessagesData: CcsMessageListData | null =
-    portal?.mode === 'live'
-      ? messagesCache['all:1'] || activeMessagesData
-      : portal
-        ? buildDemoMessageList(demoMessages, 'all')
-        : null;
+  const allMessagesData: CcsMessageListData | null = portal
+    ? messagesCache['all:1'] || activeMessagesData
+    : null;
 
   const messageUnreadCount = allMessagesData ? allMessagesData.counts.all : 0;
   const latestMessages = allMessagesData ? allMessagesData.messages : [];
@@ -827,7 +736,6 @@ export function App() {
               theme={theme}
               onToggleTheme={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
               onLogin={handleLogin}
-              onEnterDemo={handleEnterDemo}
             />
           ) : (
             <>
@@ -914,7 +822,7 @@ export function App() {
                     style={{ height: 40, borderRadius: 12, fontSize: 12 }}
                   >
                     <LogOut size={14} />
-                    <span>{portal.mode === 'demo' ? 'デモを終了' : 'ログアウト'}</span>
+                    <span>ログアウト</span>
                   </button>
                 </div>
               </aside>
@@ -946,12 +854,6 @@ export function App() {
                   </div>
 
                   <div className="header-actions">
-                    {portal.mode === 'demo' && (
-                      <span className="mode-pill">
-                        DEMO
-                      </span>
-                    )}
-
                     <motion.button
                       type="button"
                       whileTap={{ scale: 0.9 }}
@@ -1016,20 +918,14 @@ export function App() {
                         <CoursePageView
                           key={`course-${activeCourse.id}`}
                           course={activeCourse}
-                          detail={
-                            portal.mode === 'live'
-                              ? (activeCourse.url ? courseDetailCache[activeCourse.url] || null : null)
-                              : buildDemoCourseDetail(activeCourse)
-                          }
+                          detail={activeCourse.url ? courseDetailCache[activeCourse.url] || null : null}
                           loading={courseDetailLoading}
                           error={courseDetailError}
-                          isLive={portal.mode === 'live'}
+                          isLive
                           onBack={() => setActiveCourse(null)}
                           onRefresh={() => {
-                            if (portal.mode === 'live' && activeCourse.url) {
+                            if (activeCourse.url) {
                               void loadCourseDetail(activeCourse, true);
-                            } else {
-                              showToast('最新状態です（デモモード）');
                             }
                           }}
                           onNotify={showToast}
@@ -1087,7 +983,7 @@ export function App() {
                             data={activeMessagesData}
                             loading={messagesLoading}
                             error={messagesError}
-                            isLive={portal.mode === 'live'}
+                            isLive
                             onChangeFolder={(nextFolder) => {
                               setMessageFolder(nextFolder);
                               setMessagePage(1);
@@ -1098,11 +994,7 @@ export function App() {
                               setMessagesError(null);
                             }}
                             onRefresh={() => {
-                              if (portal.mode === 'live') {
-                                void loadMessages(messageFolder, messagePage, { force: true });
-                              } else {
-                                showToast('最新状態です（デモモード）');
-                              }
+                              void loadMessages(messageFolder, messagePage, { force: true });
                             }}
                             onSelectMessage={handleSelectMessage}
                             selectedMessageId={selectedMessagePreview?.id || null}

@@ -18,7 +18,7 @@ import {
   RefreshCw,
   User,
 } from 'lucide-react';
-import { DAY_META } from '../data/demoData';
+import { DAY_META } from '../data/scheduleMeta';
 import type {
   CourseDetailData,
   CourseItem,

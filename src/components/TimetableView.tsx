@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Calendar, ChevronRight, Copy, Grid3X3, List, MapPin, User, ExternalLink } from 'lucide-react';
-import { DAY_META, PERIOD_TIMES } from '../data/demoData';
+import { DAY_META, PERIOD_TIMES } from '../data/scheduleMeta';
 import type { CourseItem, DayKey, MenuLinkItem, PortalPayload } from '../types';
 
 interface TimetableViewProps {
@@ -117,7 +117,7 @@ export function TimetableView({
                 「メニュー」タブからすべてのCCSページへアクセスできます。
               </div>
             )}
-            {portal.mode === 'live' && onCopyDiagnostics && (
+            {onCopyDiagnostics && (
               <motion.button
                 type="button"
                 whileTap={{ scale: 0.985 }}

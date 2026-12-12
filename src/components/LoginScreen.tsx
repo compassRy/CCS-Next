@@ -17,7 +17,6 @@ interface LoginScreenProps {
   theme: ThemeMode;
   onToggleTheme: () => void;
   onLogin: (loginId: string, password: string) => Promise<void>;
-  onEnterDemo: () => void;
 }
 
 const containerVariants = {
@@ -41,7 +40,6 @@ export function LoginScreen({
   theme,
   onToggleTheme,
   onLogin,
-  onEnterDemo,
 }: LoginScreenProps) {
   const [loginId, setLoginId] = useState('');
   const [password, setPassword] = useState('');
@@ -273,29 +271,6 @@ export function LoginScreen({
                 <ArrowRight size={16} />
               </>
             )}
-          </motion.button>
-
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 10,
-              fontSize: 11,
-              color: 'var(--ink-muted)',
-            }}
-          >
-            <div className="hairline" />
-            <span className="mono" style={{ whiteSpace: 'nowrap' }}>OR</span>
-            <div className="hairline" />
-          </div>
-
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.98 }}
-            onClick={onEnterDemo}
-            className="btn-secondary"
-          >
-            <span>デモを見る</span>
           </motion.button>
         </motion.form>
 

@@ -10,8 +10,8 @@ import {
   Radio,
   FileText,
   Mail,
-  Sparkles,
 } from 'lucide-react';
+import { isDirectCcsSubmissionUrl } from '../utils/ccsLinks';
 import type {
   AppTab,
   AssignmentItem,
@@ -488,7 +488,9 @@ export function HomeView({
                     type="button"
                     whileTap={{ scale: 0.985 }}
                     onClick={() => {
-                      if (item.url || item.postback) {
+                      if (item.url && isDirectCcsSubmissionUrl(item.url, `${item.title} ${item.courseTitle}`)) {
+                        window.open(item.url, '_blank', 'noopener,noreferrer');
+                      } else if (item.url || item.postback) {
                         onOpenLiveLink(item.url, item.postback);
                       } else {
                         onToggleAssignment(item.id);
@@ -555,28 +557,9 @@ export function HomeView({
           </div>
 
           <div className="card" style={{ padding: 6 }}>
-            {(portal.surveys || []).map((item: SurveyItem, idx) => (
-              <div key={item.id}>
-                <motion.button
-                  type="button"
-                  whileTap={{ scale: 0.985 }}
-                  onClick={() => {
-                    if (item.url || item.postback) {
-                      onOpenLiveLink(item.url, item.postback);
-                    } else {
-                      onToggleSurvey(item.id);
-                    }
-                  }}
-                  style={{
-                    width: '100%',
-                    padding: '12px 12px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 12,
-                    textAlign: 'left',
-                    borderRadius: 14,
-                  }}
-                >
+            {(portal.surveys || []).map((item: SurveyItem, idx) => {
+              const surveyContent = (
+                <>
                   <div style={{ flex: 1, minWidth: 0, opacity: item.completed ? 0.45 : 1 }}>
                     <div
                       style={{
@@ -608,12 +591,58 @@ export function HomeView({
                   {(item.url || item.postback) && (
                     <ExternalLink size={14} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
                   )}
-                </motion.button>
-                {idx < (portal.surveys || []).length - 1 && (
-                  <div className="hairline" style={{ margin: '0 12px', width: 'auto' }} />
-                )}
-              </div>
-            ))}
+                </>
+              );
+
+              return (
+                <div key={item.id}>
+                  {item.url ? (
+                    <a
+                      href={item.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      style={{
+                        width: '100%',
+                        padding: '12px 12px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 12,
+                        textAlign: 'left',
+                        borderRadius: 14,
+                      }}
+                    >
+                      {surveyContent}
+                    </a>
+                  ) : (
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.985 }}
+                      onClick={() => {
+                        if (item.postback) {
+                          onOpenLiveLink(null, item.postback);
+                        } else {
+                          onToggleSurvey(item.id);
+                        }
+                      }}
+                      style={{
+                        width: '100%',
+                        padding: '12px 12px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 12,
+                        textAlign: 'left',
+                        borderRadius: 14,
+                      }}
+                    >
+                      {surveyContent}
+                    </motion.button>
+                  )}
+                  {idx < (portal.surveys || []).length - 1 && (
+                    <div className="hairline" style={{ margin: '0 12px', width: 'auto' }} />
+                  )}
+                </div>
+              );
+            })}
           </div>
         </motion.section>
       )}
@@ -755,31 +784,6 @@ export function HomeView({
         </motion.section>
       )}
 
-      {/* Live Mode Quick Banner when in Demo Mode */}
-      {portal.mode === 'demo' && (
-        <motion.div
-          variants={fadeUp}
-          className="card"
-          style={{
-            padding: '14px 16px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 12,
-            background: 'var(--bg-subtle)',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <Sparkles size={16} />
-            <div>
-              <div style={{ fontSize: 12, fontWeight: 600 }}>デモデータ表示中</div>
-              <div style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
-                ログアウトすると実際のCCSにログインできます
-              </div>
-            </div>
-          </div>
-        </motion.div>
-      )}
       </div>
     </motion.div>
   );
