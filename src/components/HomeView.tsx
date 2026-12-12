@@ -426,74 +426,101 @@ export function HomeView({
           <div className="card" style={{ padding: 6 }}>
             {portal.assignments.map((item: AssignmentItem, idx) => (
               <div key={item.id}>
-                <motion.button
-                  type="button"
-                  whileTap={{ scale: 0.985 }}
-                  onClick={() => onToggleAssignment(item.id)}
+                <div
                   style={{
                     width: '100%',
-                    padding: '12px 12px',
+                    padding: '8px 10px',
                     display: 'flex',
                     alignItems: 'center',
-                    gap: 12,
-                    textAlign: 'left',
+                    gap: 8,
                     borderRadius: 14,
                   }}
                 >
-                  <motion.div
-                    animate={{
-                      backgroundColor: item.completed ? 'var(--inverted-bg)' : 'transparent',
-                      borderColor: item.completed ? 'var(--inverted-bg)' : 'var(--border-strong)',
-                    }}
-                    style={{
-                      width: 22,
-                      height: 22,
-                      borderRadius: 7,
-                      border: '1.5px solid var(--border-strong)',
-                      display: 'grid',
-                      placeItems: 'center',
-                      color: 'var(--inverted-ink)',
-                      flexShrink: 0,
-                    }}
+                  <button
+                    type="button"
+                    aria-label={item.completed ? '未完了に戻す' : '完了にする'}
+                    onClick={() => onToggleAssignment(item.id)}
+                    style={{ padding: 4, display: 'grid', placeItems: 'center', flexShrink: 0 }}
                   >
-                    {item.completed && (
-                      <motion.span
-                        initial={{ scale: 0 }}
-                        animate={{ scale: 1 }}
-                        transition={{ type: 'spring', stiffness: 500, damping: 24 }}
-                        style={{ display: 'grid', placeItems: 'center' }}
-                      >
-                        <Check size={13} strokeWidth={2.8} />
-                      </motion.span>
-                    )}
-                  </motion.div>
-
-                  <div style={{ flex: 1, minWidth: 0, opacity: item.completed ? 0.45 : 1 }}>
-                    <div
+                    <motion.div
+                      animate={{
+                        backgroundColor: item.completed ? 'var(--inverted-bg)' : 'transparent',
+                        borderColor: item.completed ? 'var(--inverted-bg)' : 'var(--border-strong)',
+                      }}
                       style={{
-                        fontSize: 13,
-                        fontWeight: 600,
-                        textDecoration: item.completed ? 'line-through' : 'none',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
+                        width: 22,
+                        height: 22,
+                        borderRadius: 7,
+                        border: '1.5px solid var(--border-strong)',
+                        display: 'grid',
+                        placeItems: 'center',
+                        color: 'var(--inverted-ink)',
                       }}
                     >
-                      {item.title}
-                    </div>
-                    <div style={{ fontSize: 11, color: 'var(--ink-muted)', marginTop: 2 }}>
-                      {item.courseTitle}
-                    </div>
-                  </div>
+                      {item.completed && (
+                        <motion.span
+                          initial={{ scale: 0 }}
+                          animate={{ scale: 1 }}
+                          transition={{ type: 'spring', stiffness: 500, damping: 24 }}
+                          style={{ display: 'grid', placeItems: 'center' }}
+                        >
+                          <Check size={13} strokeWidth={2.8} />
+                        </motion.span>
+                      )}
+                    </motion.div>
+                  </button>
 
-                  <span
-                    className={`mono tag ${item.urgent && !item.completed ? 'tag-solid' : ''}`}
-                    style={{ fontSize: 10, padding: '3px 8px' }}
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.985 }}
+                    onClick={() => {
+                      if (item.url || item.postback) {
+                        onOpenLiveLink(item.url, item.postback);
+                      } else {
+                        onToggleAssignment(item.id);
+                      }
+                    }}
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      padding: '4px 2px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 10,
+                      textAlign: 'left',
+                    }}
                   >
-                    <Clock size={10} />
-                    {item.completed ? '完了' : item.dueLabel}
-                  </span>
-                </motion.button>
+                    <div style={{ flex: 1, minWidth: 0, opacity: item.completed ? 0.45 : 1 }}>
+                      <div
+                        style={{
+                          fontSize: 13,
+                          fontWeight: 600,
+                          textDecoration: item.completed ? 'line-through' : 'none',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {item.title}
+                      </div>
+                      <div style={{ fontSize: 11, color: 'var(--ink-muted)', marginTop: 2 }}>
+                        {item.courseTitle}
+                      </div>
+                    </div>
+
+                    <span
+                      className={`mono tag ${item.urgent && !item.completed ? 'tag-solid' : ''}`}
+                      style={{ fontSize: 10, padding: '3px 8px' }}
+                    >
+                      <Clock size={10} />
+                      {item.completed ? '完了' : item.dueLabel}
+                    </span>
+
+                    {(item.url || item.postback) && (
+                      <ExternalLink size={14} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
+                    )}
+                  </motion.button>
+                </div>
                 {idx < portal.assignments.length - 1 && (
                   <div className="hairline" style={{ margin: '0 12px', width: 'auto' }} />
                 )}

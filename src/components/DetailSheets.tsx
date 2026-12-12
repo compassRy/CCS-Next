@@ -311,9 +311,23 @@ export function LiveReaderSheet({
             </div>
           </div>
 
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="閉じる">
-            <X size={16} />
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+            {document?.url && (
+              <a
+                href={document.url}
+                target="_blank"
+                rel="noreferrer"
+                className="icon-btn"
+                aria-label="公式CCSで開く"
+                title="公式CCSで開く"
+              >
+                <ExternalLink size={15} />
+              </a>
+            )}
+            <button type="button" className="icon-btn" onClick={onClose} aria-label="閉じる">
+              <X size={16} />
+            </button>
+          </div>
         </div>
 
         <div className="hairline" />

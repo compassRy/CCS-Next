@@ -338,20 +338,28 @@ test('CcsSessionClient parses exact NGU CCS2 TP01001.aspx and JP02001.aspx flex-
               <div class="flex-item todokamoku"><div class="flex-cell-value">科目/区分</div></div>
             </li>
             <li class="flex-row">
-              <div class="flex-item todokamoku"><div class="flex-cell-value"><a href="JP03001.aspx?jugyou_id=79900">データ表現技法</a></div></div>
-              <div class="flex-item category"><div class="flex-cell-value">レポート</div></div>
+              <div class="flex-item todokamoku"><div class="flex-cell-value"><div>データ表現技法</div><div>木3 曙５０８</div></div></div>
+              <div class="flex-item category"><div class="flex-cell-value"><img src="../../../Common/Images/Service/Icons/todo-report-icon.png" alt="レポート" /></div></div>
               <div class="flex-item todostdate"><div class="flex-cell-value">2026/12/12</div></div>
               <div class="flex-item todoeddate"><div class="flex-cell-value">2027/01/11</div></div>
-              <div class="flex-item todokenmei"><div class="flex-cell-value">予習課題提出</div></div>
+              <div class="flex-item todokenmei"><div class="flex-cell-value"><a href="JP24002.aspx?jugyou_id=79900&amp;reseq=38">予習課題提出</a></div></div>
               <div class="flex-item todonaiyou"><div class="flex-cell-value">期限までに提出してください</div></div>
             </li>
             <li class="flex-row">
-              <div class="flex-item todokamoku"><div class="flex-cell-value"><a href="JP03001.aspx?jugyou_id=79901">基礎ゼミ</a></div></div>
-              <div class="flex-item category"><div class="flex-cell-value">アンケート</div></div>
+              <div class="flex-item todokamoku"><div class="flex-cell-value"><div>基礎ゼミ</div></div></div>
+              <div class="flex-item category"><div class="flex-cell-value"><img src="../../../Common/Images/Service/Icons/todo-minutepaper-icon.png" alt="アンケート" /></div></div>
               <div class="flex-item todostdate"><div class="flex-cell-value">2026/12/12</div></div>
               <div class="flex-item todoeddate"><div class="flex-cell-value">2027/01/15</div></div>
-              <div class="flex-item todokenmei"><div class="flex-cell-value">第10回理解度アンケート</div></div>
+              <div class="flex-item todokenmei"><div class="flex-cell-value"><a href="JP22002.aspx?jugyou_id=79901&amp;eqkbn=1&amp;eqseq=24">13予習課題</a></div></div>
               <div class="flex-item todonaiyou"><div class="flex-cell-value">回答してください</div></div>
+            </li>
+            <li class="flex-row">
+              <div class="flex-item todokamoku"><div class="flex-cell-value"><div>基礎ゼミ</div></div></div>
+              <div class="flex-item category"><div class="flex-cell-value"><img src="../../../Common/Images/Service/Icons/todo-understanding-icon.png" alt="理解度調査" /></div></div>
+              <div class="flex-item todostdate"><div class="flex-cell-value">2026/12/12</div></div>
+              <div class="flex-item todoeddate"><div class="flex-cell-value">2027/01/15</div></div>
+              <div class="flex-item todokenmei"><div class="flex-cell-value"><a href="JP22002.aspx?jugyou_id=79901&amp;eqkbn=2&amp;eqseq=24">13予習課題</a></div></div>
+              <div class="flex-item todonaiyou"><div class="flex-cell-value"></div></div>
             </li>
           </ul>
         </div>
@@ -404,19 +412,32 @@ test('CcsSessionClient parses exact NGU CCS2 TP01001.aspx and JP02001.aspx flex-
   assert.equal(portal.courses[1].title, '集中特別講義');
   assert.equal(portal.courses[1].room, '翼101');
 
-  // Assignments from ctlTabelTodo (no nav pollution, no surveys)
+  // Assignments from ctlTabelTodo (no nav pollution, no surveys, real JP24002 URL)
   assert.equal(portal.assignments.length, 1);
-  assert.equal(portal.assignments[0].courseTitle, 'データ表現技法');
+  assert.equal(portal.assignments[0].courseTitle, 'データ表現技法 木3 曙508');
   assert.equal(portal.assignments[0].title, '予習課題提出');
   assert.equal(portal.assignments[0].dueLabel, '01/11 まで');
   assert.equal(portal.assignments[0].urgent, true);
+  assert.equal(
+    portal.assignments[0].url,
+    'https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Jugyo/JP24002.aspx?jugyou_id=79900&reseq=38'
+  );
 
-  // Surveys separated cleanly
-  assert.equal(portal.surveys.length, 2);
+  // Surveys separated cleanly (including both アンケート and 理解度調査 with same title)
+  assert.equal(portal.surveys.length, 3);
   assert.equal(portal.surveys[0].title, '授業改善アンケート');
   assert.equal(portal.surveys[0].dueLabel, '12/13まで');
-  assert.equal(portal.surveys[1].title, '第10回理解度アンケート');
-  assert.equal(portal.surveys[1].courseTitle, '基礎ゼミ');
+  assert.equal(portal.surveys[1].title, '13予習課題');
+  assert.equal(portal.surveys[1].courseTitle, '基礎ゼミ · アンケート');
+  assert.equal(
+    portal.surveys[1].url,
+    'https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Jugyo/JP22002.aspx?jugyou_id=79901&eqkbn=1&eqseq=24'
+  );
+  assert.equal(portal.surveys[2].courseTitle, '基礎ゼミ · 理解度調査');
+  assert.equal(
+    portal.surveys[2].url,
+    'https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Jugyo/JP22002.aspx?jugyou_id=79901&eqkbn=2&eqseq=24'
+  );
 
   // Notices from ctlLeftColumn (no nav items like 時間割・TODO or 個人情報)
   assert.equal(portal.notices.length, 2);

@@ -1111,7 +1111,22 @@ function isUrgentDate(dateStr) {
 }
 
 function isSurveyTodoRow(category, subject) {
-  return /アンケート|Minute\s*Paper/i.test(category || '') || /アンケート/.test(subject || '');
+  return /アンケート|理解度調査|Minute\s*Paper/i.test(category || '') || /アンケート/.test(subject || '');
+}
+
+function parseTodoRow($, $row, pageUrl) {
+  const $courseVal = $row.find('.flex-item.todokamoku .flex-cell-value').first();
+  const courseLines = $courseVal.length ? extractCellLines($, $courseVal.get(0)) : [];
+  const courseTitle = normalizeFullwidth(cleanText(courseLines.join(' ') || $courseVal.text()));
+  const $catVal = $row.find('.flex-item.category .flex-cell-value').first();
+  const category = cleanText($catVal.text() || $catVal.find('img').attr('alt'));
+  const startDate = cleanText($row.find('.flex-item.todostdate .flex-cell-value').text());
+  const endDate = cleanText($row.find('.flex-item.todoeddate .flex-cell-value').text());
+  const subject = cleanText($row.find('.flex-item.todokenmei .flex-cell-value').text());
+  const content = cleanText($row.find('.flex-item.todonaiyou .flex-cell-value').text());
+  const $link = $row.find('.flex-item.todokenmei a, .flex-item.todokamoku a, a').first();
+  const action = extractActionFromElement($, $link, pageUrl);
+  return { courseTitle, category, startDate, endDate, subject, content, action };
 }
 
 export function extractSurveysFromHtml(html, pageUrl) {
@@ -1119,7 +1134,7 @@ export function extractSurveysFromHtml(html, pageUrl) {
   const surveys = [];
   const seen = new Set();
 
-  // 1. NGU CCS2 Top Page questionnaire section
+  // 1. NGU CCS Top Page questionnaire section
   const $leftCol = $('#ctl00_ContentMain_ctlLeftColumn');
   if ($leftCol.length > 0) {
     $leftCol.find('section.top-class li.top-list__item').each((_, el) => {
@@ -1130,8 +1145,9 @@ export function extractSurveysFromHtml(html, pageUrl) {
       if (!text || text.length < 4) return;
       const dateMatch = text.match(/(\d{1,2}\/\d{1,2}(?:まで)?)/);
       const title = cleanText(text.replace(dateMatch?.[0] || '', '')) || text;
-      if (!title || seen.has(title)) return;
-      seen.add(title);
+      const key = `${action.url || ''}|アンケート|${title}`;
+      if (!title || seen.has(key)) return;
+      seen.add(key);
       surveys.push({
         id: `live-survey-${surveys.length + 1}`,
         title: title.slice(0, 120),
@@ -1146,24 +1162,24 @@ export function extractSurveysFromHtml(html, pageUrl) {
     });
   }
 
-  // 2. NGU CCS2 TODO flex-list rows that are questionnaires / MinutePapers
+  // 2. NGU CCS TODO flex-list rows that are questionnaires / 理解度調査 / MinutePapers
   const $todoContainer = $('#ctl00_ContentMain_ctlTabelTodo, [id*="Todo"].grid_list');
   if ($todoContainer.length > 0) {
     $todoContainer.find('ul.flex-list > li.flex-row:not(.flex-row-header)').each((_, rowEl) => {
-      const $row = $(rowEl);
-      const $courseVal = $row.find('.flex-item.todokamoku .flex-cell-value').first();
-      const courseTitle = cleanText($courseVal.text()) || 'アンケート';
-      const action = extractActionFromElement($, $courseVal.find('a').first(), pageUrl);
-      const category = cleanText($row.find('.flex-item.category .flex-cell-value').text());
-      const startDate = cleanText($row.find('.flex-item.todostdate .flex-cell-value').text());
-      const endDate = cleanText($row.find('.flex-item.todoeddate .flex-cell-value').text());
-      const subject = cleanText($row.find('.flex-item.todokenmei .flex-cell-value').text());
-      const content = cleanText($row.find('.flex-item.todonaiyou .flex-cell-value').text());
+      const { courseTitle: rawCourse, category, startDate, endDate, subject, content, action } = parseTodoRow(
+        $,
+        $(rowEl),
+        pageUrl
+      );
 
       if (!isSurveyTodoRow(category, subject)) return;
       const title = subject || content.slice(0, 80);
-      if (!title || seen.has(title)) return;
-      seen.add(title);
+      const courseLabel = rawCourse
+        ? `${rawCourse}${category ? ` · ${category}` : ''}`
+        : category || 'アンケート';
+      const key = `${action.url || ''}|${category}|${rawCourse}|${title}`;
+      if (!title || seen.has(key)) return;
+      seen.add(key);
 
       const dueDate = endDate || startDate;
       const dueLabel = endDate ? `${endDate.replace(/^20\d{2}\//, '')} まで` : category || '回答待ち';
@@ -1174,7 +1190,7 @@ export function extractSurveysFromHtml(html, pageUrl) {
       surveys.push({
         id: `live-survey-${surveys.length + 1}`,
         title: title.slice(0, 120),
-        courseTitle: courseTitle.slice(0, 60),
+        courseTitle: courseLabel.slice(0, 60),
         dueDate,
         dueLabel,
         urgent,
@@ -1193,26 +1209,24 @@ export function extractAssignmentsFromHtml(html, pageUrl) {
   const assignments = [];
   const seen = new Set();
 
-  // Priority 1: NGU CCS2 TODO flex-list (#ctl00_ContentMain_ctlTabelTodo) excluding surveys
+  // Priority 1: NGU CCS TODO flex-list (#ctl00_ContentMain_ctlTabelTodo) excluding surveys
   const $todoContainer = $('#ctl00_ContentMain_ctlTabelTodo, [id*="Todo"].grid_list');
   const hasTodoGrid = $todoContainer.length > 0;
   if (hasTodoGrid) {
     $todoContainer.find('ul.flex-list > li.flex-row:not(.flex-row-header)').each((_, rowEl) => {
-      const $row = $(rowEl);
-      const $courseVal = $row.find('.flex-item.todokamoku .flex-cell-value').first();
-      const courseTitle = cleanText($courseVal.text()) || 'CCS 課題・TODO';
-      const action = extractActionFromElement($, $courseVal.find('a').first(), pageUrl);
-      const category = cleanText($row.find('.flex-item.category .flex-cell-value').text());
-      const startDate = cleanText($row.find('.flex-item.todostdate .flex-cell-value').text());
-      const endDate = cleanText($row.find('.flex-item.todoeddate .flex-cell-value').text());
-      const subject = cleanText($row.find('.flex-item.todokenmei .flex-cell-value').text());
-      const content = cleanText($row.find('.flex-item.todonaiyou .flex-cell-value').text());
+      const { courseTitle: rawCourse, category, startDate, endDate, subject, content, action } = parseTodoRow(
+        $,
+        $(rowEl),
+        pageUrl
+      );
 
       if (isSurveyTodoRow(category, subject)) return;
 
+      const courseTitle = rawCourse || 'CCS 課題・TODO';
       const title = subject || content.slice(0, 80);
-      if (!title || seen.has(`${courseTitle}|${title}`)) return;
-      seen.add(`${courseTitle}|${title}`);
+      const key = `${action.url || ''}|${category}|${courseTitle}|${title}`;
+      if (!title || seen.has(key)) return;
+      seen.add(key);
 
       const dueDate = endDate || startDate;
       const dueLabel = endDate ? `${endDate.replace(/^20\d{2}\//, '')} まで` : category || '確認';
@@ -1396,18 +1410,24 @@ function mergeTimetableDataIntoPortal(target, source) {
     target.alerts.push({ ...alert, id: `live-alert-${target.alerts.length + 1}` });
   }
 
-  const seenAssignments = new Set(target.assignments.map((a) => a.title));
+  const seenAssignments = new Set(
+    target.assignments.map((a) => `${a.url || ''}|${a.courseTitle}|${a.title}`)
+  );
   for (const assign of source.assignments || []) {
-    if (seenAssignments.has(assign.title) || target.assignments.length >= 30) continue;
-    seenAssignments.add(assign.title);
+    const key = `${assign.url || ''}|${assign.courseTitle}|${assign.title}`;
+    if (seenAssignments.has(key) || target.assignments.length >= 30) continue;
+    seenAssignments.add(key);
     target.assignments.push({ ...assign, id: `live-assign-${target.assignments.length + 1}` });
   }
 
-  const seenSurveys = new Set((target.surveys || []).map((s) => s.title));
+  const seenSurveys = new Set(
+    (target.surveys || []).map((s) => `${s.url || ''}|${s.courseTitle || ''}|${s.title}`)
+  );
   if (!target.surveys) target.surveys = [];
   for (const survey of source.surveys || []) {
-    if (seenSurveys.has(survey.title) || target.surveys.length >= 30) continue;
-    seenSurveys.add(survey.title);
+    const key = `${survey.url || ''}|${survey.courseTitle || ''}|${survey.title}`;
+    if (seenSurveys.has(key) || target.surveys.length >= 30) continue;
+    seenSurveys.add(key);
     target.surveys.push({ ...survey, id: `live-survey-${target.surveys.length + 1}` });
   }
 }
