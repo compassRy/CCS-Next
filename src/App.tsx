@@ -356,50 +356,6 @@ export function App() {
     }
   }, [portal?.mode, portal?.fetchedAt]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const handleOpenCalendarEvent = useCallback(
-    (ev: CalendarEventItem) => {
-      if (ev.courseId) {
-        const matched = portal?.courses.find((c) => c.url && c.url.includes(ev.courseId!));
-        if (matched) {
-          handleOpenCourse(matched);
-          return;
-        }
-        const period = ((ev.period && ev.period >= 1 && ev.period <= 6 ? ev.period : 1) as CourseItem['period']);
-        const time = PERIOD_TIMES[period];
-        const dateMatch = ev.date.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-        const weekdayKeys: DayKey[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
-        const dayKey: DayKey = dateMatch
-          ? weekdayKeys[new Date(Number(dateMatch[1]), Number(dateMatch[2]) - 1, Number(dateMatch[3])).getDay()]
-          : 'mon';
-        handleOpenCourse({
-          id: ev.courseId,
-          day: dayKey,
-          period,
-          startTime: time.start,
-          endTime: time.end,
-          title: ev.title,
-          code: ev.courseId,
-          instructor: '',
-          campus: '',
-          room: '',
-          credits: 0,
-          attendanceRate: 100,
-          attendedCount: 0,
-          totalSessions: 0,
-          status: 'normal',
-          syllabusSummary: '',
-          materials: [],
-          url: ev.url || undefined,
-        });
-        return;
-      }
-      if (ev.url || ev.postback) {
-        void handleOpenLiveLink(ev.url, ev.postback);
-      }
-    },
-    [portal?.courses] // eslint-disable-line react-hooks/exhaustive-deps
-  );
-
   const loadCourseDetail = useCallback(
     async (course: CourseItem, force = false) => {
       if (!portal || portal.mode !== 'live' || !course.url) return;
@@ -435,6 +391,66 @@ export function App() {
       }
     },
     [portal?.mode, loadCourseDetail]
+  );
+
+  const openCourseByUrl = useCallback(
+    (url: string, opts?: { title?: string; period?: number | null; date?: string; courseId?: string | null }) => {
+      const idMatch = url.match(/[?&]jugyou_id=([^&#]+)/i);
+      const jugyouId = opts?.courseId || (idMatch ? decodeURIComponent(idMatch[1]) : '');
+      const matched = portal?.courses.find(
+        (c) => (jugyouId && c.url?.includes(`jugyou_id=${jugyouId}`)) || c.url === url
+      );
+      if (matched) {
+        handleOpenCourse(matched);
+        return;
+      }
+      const period = (opts?.period && opts.period >= 1 && opts.period <= 6 ? opts.period : 1) as CourseItem['period'];
+      const time = PERIOD_TIMES[period];
+      const dateMatch = opts?.date?.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      const weekdayKeys: DayKey[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+      const dayKey: DayKey = dateMatch
+        ? weekdayKeys[new Date(Number(dateMatch[1]), Number(dateMatch[2]) - 1, Number(dateMatch[3])).getDay()]
+        : 'mon';
+      handleOpenCourse({
+        id: jugyouId || url,
+        day: dayKey,
+        period,
+        startTime: time.start,
+        endTime: time.end,
+        title: opts?.title || '授業ページ',
+        code: jugyouId,
+        instructor: '',
+        campus: '',
+        room: '',
+        credits: 0,
+        attendanceRate: 100,
+        attendedCount: 0,
+        totalSessions: 0,
+        status: 'normal',
+        syllabusSummary: '',
+        materials: [],
+        url,
+      });
+    },
+    [portal?.courses, handleOpenCourse]
+  );
+
+  const handleOpenCalendarEvent = useCallback(
+    (ev: CalendarEventItem) => {
+      if (ev.courseId || (ev.url && /JP03001\.aspx/i.test(ev.url))) {
+        openCourseByUrl(ev.url || `https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Jugyo/JP03001.aspx?jugyou_id=${ev.courseId}`, {
+          title: ev.title,
+          period: ev.period,
+          date: ev.date,
+          courseId: ev.courseId,
+        });
+        return;
+      }
+      if (ev.url || ev.postback) {
+        void handleOpenLiveLink(ev.url, ev.postback);
+      }
+    },
+    [openCourseByUrl] // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const handleLogin = async (loginId: string, password: string) => {
@@ -636,6 +652,11 @@ export function App() {
     if (!portal) return;
     if (!postback && url && isDirectCcsSubmissionUrl(url)) {
       window.open(url, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    if (!postback && url && /JP03001\.aspx/i.test(url)) {
+      setReaderOpen(false);
+      openCourseByUrl(url);
       return;
     }
     setReaderOpen(true);

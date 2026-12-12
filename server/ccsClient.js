@@ -2898,6 +2898,43 @@ export function parseCourseDetailPage(html, pageUrl) {
     }
   }
 
+  // Class changes (休講・補講・教室変更)
+  const classChanges = [];
+  $('#ctl00_ContentMain_ctlGridKyuHokou tr').each((_, tr) => {
+    const $tr = $(tr);
+    if ($tr.find('th').length > 0 && $tr.find('td').length === 0) return;
+    const tds = $tr.find('td');
+    if (tds.length === 0) return;
+    const rowText = cleanText($tr.text());
+    if (!rowText || /登録されている.*はありません/.test(rowText)) return;
+
+    const date = cleanText($tr.find('td.jdate').first().text() || $(tds[0]).text());
+    const period = normalizeFullwidth(cleanText($tr.find('td.yj').first().text() || $(tds[1]).text()));
+    const changeRoom = normalizeFullwidth(cleanText($tr.find('td.kname').first().text() || $(tds[2]).text()));
+    const status = cleanText($tr.find('td.status').first().text() || $(tds[3]).text());
+    const note = cleanText($tr.find('td.biko').first().text() || $(tds[4]).text());
+
+    if (!date && !period && !changeRoom && !status && !note) return;
+
+    const type = /休講/.test(status)
+      ? 'cancel'
+      : /補講/.test(status)
+        ? 'makeup'
+        : /教室/.test(status)
+          ? 'room'
+          : 'other';
+
+    classChanges.push({
+      id: `chg-${classChanges.length + 1}`,
+      type,
+      date,
+      period,
+      room: changeRoom,
+      status: status || '授業変更',
+      note,
+    });
+  });
+
   return {
     sourceUrl: pageUrl,
     headerTitle,
@@ -2908,6 +2945,7 @@ export function parseCourseDetailPage(html, pageUrl) {
     syllabusUrl,
     renrakuUrl,
     sectionLinks,
+    classChanges,
     attendance,
     tasks,
     materials,

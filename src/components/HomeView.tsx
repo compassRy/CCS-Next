@@ -269,63 +269,78 @@ export function HomeView({
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {portal.alerts.map((alert) => (
-              <motion.div
-                key={alert.id}
-                whileTap={{ scale: 0.985 }}
-                onClick={() => {
-                  if (alert.url || alert.postback) {
-                    onOpenLiveLink(alert.url, alert.postback);
-                  } else {
-                    onJumpTab('notices');
-                  }
-                }}
-                className="card card-interactive"
-                style={{ padding: '13px 15px', display: 'flex', alignItems: 'flex-start', gap: 12 }}
-              >
-                <span
-                  className={`tag ${alert.type === 'cancel' ? 'tag-solid' : ''}`}
-                  style={{ marginTop: 1, fontSize: 10 }}
+            {portal.alerts.map((alert) => {
+              const idMatch = alert.url?.match(/[?&]jugyou_id=([^&#]+)/i);
+              const jugyouId = idMatch ? decodeURIComponent(idMatch[1]) : '';
+              const matchedCourse =
+                (jugyouId && portal.courses.find((c) => c.url?.includes(`jugyou_id=${jugyouId}`))) ||
+                (alert.url ? portal.courses.find((c) => c.url === alert.url) : undefined) ||
+                null;
+              const isNavigable = Boolean(matchedCourse || alert.url || alert.postback);
+
+              return (
+                <motion.div
+                  key={alert.id}
+                  whileTap={{ scale: 0.985 }}
+                  onClick={() => {
+                    if (matchedCourse) {
+                      onSelectCourse(matchedCourse);
+                    } else if (alert.url || alert.postback) {
+                      onOpenLiveLink(alert.url, alert.postback);
+                    } else {
+                      onJumpTab('notices');
+                    }
+                  }}
+                  className="card card-interactive"
+                  style={{ padding: '13px 15px', display: 'flex', alignItems: 'center', gap: 12 }}
                 >
-                  {alertLabel(alert.type)}
-                </span>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 8,
-                    }}
+                  <span
+                    className={`tag ${alert.type === 'cancel' || alert.type === 'makeup' ? 'tag-solid' : ''}`}
+                    style={{ fontSize: 10, flexShrink: 0 }}
                   >
-                    <span
+                    {alertLabel(alert.type)}
+                  </span>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div
                       style={{
-                        fontSize: 13,
-                        fontWeight: 600,
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 8,
                       }}
                     >
-                      {alert.course}
-                    </span>
-                    <span className="mono" style={{ fontSize: 10, color: 'var(--ink-muted)', flexShrink: 0 }}>
-                      {alert.date}
-                    </span>
+                      <span
+                        style={{
+                          fontSize: 13,
+                          fontWeight: 600,
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {matchedCourse?.title || alert.course}
+                      </span>
+                      <span className="mono" style={{ fontSize: 10, color: 'var(--ink-muted)', flexShrink: 0 }}>
+                        {alert.date}
+                      </span>
+                    </div>
+                    <p
+                      style={{
+                        margin: '3px 0 0',
+                        fontSize: 12,
+                        color: 'var(--ink-secondary)',
+                        lineHeight: 1.45,
+                      }}
+                    >
+                      {matchedCourse
+                        ? `${alert.date ? `${alert.date} ` : ''}${alertLabel(alert.type)}${matchedCourse.room ? ` · ${matchedCourse.room}` : ''}`
+                        : alert.detail}
+                    </p>
                   </div>
-                  <p
-                    style={{
-                      margin: '3px 0 0',
-                      fontSize: 12,
-                      color: 'var(--ink-secondary)',
-                      lineHeight: 1.45,
-                    }}
-                  >
-                    {alert.detail}
-                  </p>
-                </div>
-              </motion.div>
-            ))}
+                  {isNavigable && <ChevronRight size={15} color="var(--ink-muted)" style={{ flexShrink: 0 }} />}
+                </motion.div>
+              );
+            })}
           </div>
         </motion.section>
       )}

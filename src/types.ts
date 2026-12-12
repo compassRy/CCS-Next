@@ -283,6 +283,7 @@ export interface CourseDetailData {
     clicker?: string | null;
     freeFolder?: string | null;
   };
+  classChanges?: CourseClassChangeItem[];
   attendance: CourseAttendanceEntry[];
   tasks: CourseTaskItem[];
   materials: CourseMaterialItem[];
@@ -291,6 +292,16 @@ export interface CourseDetailData {
   themes: CourseThemeItem[];
   textbooks: CourseTextbookItem[];
   staff: CourseStaffInfo | null;
+}
+
+export interface CourseClassChangeItem {
+  id: string;
+  type: 'cancel' | 'makeup' | 'room' | 'other';
+  date: string;
+  period: string;
+  room: string;
+  status: string;
+  note: string;
 }
 
 export type CalendarEventKind = 'chapel' | 'event' | 'lecture' | 'club';

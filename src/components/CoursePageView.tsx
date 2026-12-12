@@ -73,6 +73,7 @@ export function CoursePageView({
 
   const tasks = detail?.tasks || [];
   const materials = detail?.materials || [];
+  const classChanges = detail?.classChanges || [];
   const attendance = detail?.attendance || [];
   const themes = detail?.themes || [];
   const textbooks = detail?.textbooks || [];
@@ -450,6 +451,73 @@ export function CoursePageView({
           </div>
         </div>
       </section>
+
+      {/* Class Changes (休講・補講・教室変更) */}
+      {classChanges.length > 0 && (
+        <section className="card" style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+            <span className="section-title">休講・補講・教室変更</span>
+            <span className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
+              {classChanges.length}件
+            </span>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {classChanges.map((chg) => (
+              <div
+                key={chg.id}
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  gap: 8,
+                  padding: '9px 11px',
+                  borderRadius: 10,
+                  background: 'var(--bg-muted)',
+                  border: '1px solid var(--border)',
+                }}
+              >
+                <span
+                  className={`tag ${chg.type === 'cancel' || chg.type === 'makeup' ? 'tag-solid' : ''}`}
+                  style={{ fontSize: 10, padding: '2px 8px' }}
+                >
+                  {chg.status}
+                </span>
+                {chg.date && (
+                  <span className="mono" style={{ fontSize: 13, fontWeight: 700, color: 'var(--ink)' }}>
+                    {chg.date}
+                  </span>
+                )}
+                {chg.period && (
+                  <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink)' }}>
+                    {chg.period}
+                  </span>
+                )}
+                {chg.room && (
+                  <span
+                    className="mono"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 4,
+                      fontSize: 12,
+                      color: 'var(--ink-secondary)',
+                      marginLeft: 'auto',
+                    }}
+                  >
+                    <MapPin size={12} />
+                    {chg.room}
+                  </span>
+                )}
+                {chg.note && (
+                  <div style={{ width: '100%', fontSize: 12, color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
+                    {chg.note}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Sub-Navigation Pills */}
       <div className="scroll-row">

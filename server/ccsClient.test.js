@@ -805,6 +805,18 @@ test('parseCourseDetailPage extracts JP03001 header, attendance, tasks, material
         <tr><td>『視覚化ハンドブック』</td></tr>
       </table>
 
+      <table id="ctl00_ContentMain_ctlGridKyuHokou">
+        <tbody>
+          <tr class="odd">
+            <td class="jdate">12/24</td>
+            <td class="yj">木曜１限</td>
+            <td class="kname">曙５０１</td>
+            <td class="status string">補講</td>
+            <td class="biko string">補講備考</td>
+          </tr>
+        </tbody>
+      </table>
+
       <div id="ctl00_ContentMain_ctlPanelStaffGuideContents">
         <section class="teacher">
           <h3><a href="JP30002.aspx?kyoin=001">山田 太郎</a></h3>
@@ -858,6 +870,17 @@ test('parseCourseDetailPage extracts JP03001 header, attendance, tasks, material
   assert.equal(parsed.staff.name, '山田 太郎');
   assert.equal(parsed.staff.affiliation, '現代社会学部 · 教授');
   assert.equal(parsed.staff.bio, 'データ分析を担当します。\nよろしくお願いします。');
+
+  assert.equal(parsed.classChanges.length, 1);
+  assert.deepEqual(parsed.classChanges[0], {
+    id: 'chg-1',
+    type: 'makeup',
+    date: '12/24',
+    period: '木曜1限',
+    room: '曙501',
+    status: '補講',
+    note: '補講備考',
+  });
 });
 
 test('parseCalendarPage extracts chapel events, holidays, breaks, exams, and course links', () => {
