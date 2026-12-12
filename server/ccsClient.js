@@ -1306,6 +1306,9 @@ function mergeTimetableDataIntoPortal(target, source) {
     if (typeof source.profile.earnedCredits === 'number') {
       target.profile.earnedCredits = source.profile.earnedCredits;
     }
+    if (typeof source.profile.inProgressCredits === 'number') {
+      target.profile.inProgressCredits = source.profile.inProgressCredits;
+    }
     if (typeof source.profile.requiredCredits === 'number') {
       target.profile.requiredCredits = source.profile.requiredCredits;
     }
@@ -1468,6 +1471,9 @@ function extractAcademicProfileFromHtml($) {
         const taking = Number.parseFloat(normalizeFullwidth(cells[2]));
         const earned = Number.parseFloat(normalizeFullwidth(cells[3]));
         const lacking = Number.parseFloat(normalizeFullwidth(cells[4]));
+        if (Number.isFinite(taking)) {
+          out.inProgressCredits = taking;
+        }
         if (Number.isFinite(earned)) {
           out.earnedCredits = earned;
           const totalReq =
@@ -1601,13 +1607,15 @@ export function parsePortalPage(html, pageUrl, loginId = '') {
   const bodyTextSample = cleanText(
     $('header#ctl00_ctlHeader, header, .head_area, #header, [id*="Header"], [id*="User"], [id*="Name"]').text()
   );
-  const greetMatch = bodyTextSample.match(/こんにちは[、,\s]*([^\s　]{1,12}(?:[\s　]+[^\s　]{1,10})?)\s*(?:さん|様)/);
+  const greetMatch = bodyTextSample.match(
+    /(?:おはようございます|こんにちは|こんばんは)[、,\s]*([^\s　]{1,12}(?:[\s　]+[^\s　]{1,10})?)\s*(?:さん|様)/
+  );
   if (greetMatch) {
     userName = greetMatch[1].trim();
   } else {
     const nameMatch = bodyTextSample.match(/([^\s　]{2,12}(?:[\s　]+[^\s　]{1,10})?)\s*(?:さん|様)/);
     if (nameMatch) {
-      userName = nameMatch[1].replace(/^こんにちは[、,\s]*/, '').trim();
+      userName = nameMatch[1].replace(/^(?:おはようございます|こんにちは|こんばんは)[、,\s]*/, '').trim();
     }
   }
 

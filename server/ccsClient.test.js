@@ -218,7 +218,7 @@ test('CcsSessionClient parses exact NGU CCS2 TP01001.aspx and JP02001.aspx flex-
     <html>
       <head><title>名古屋学院大学 キャンパスコミュニケーションサービス</title></head>
       <body>
-        <header id="ctl00_ctlHeader">こんにちは、名学 太郎さん 前回ログイン日時 2026/12/12</header>
+        <header id="ctl00_ctlHeader">こんばんは、名学 太郎さん 前回ログイン日時 2026/12/12</header>
         <nav>
           <ul>
             <li><a href="../Jugyo/JP02001.aspx">時間割・TODO</a></li>
@@ -328,6 +328,7 @@ test('CcsSessionClient parses exact NGU CCS2 TP01001.aspx and JP02001.aspx flex-
   assert.equal(portal.profile.year, '2026年度 / 秋学期');
   assert.equal(portal.profile.gpa, 2.64);
   assert.equal(portal.profile.earnedCredits, 24);
+  assert.equal(portal.profile.inProgressCredits, 22);
   assert.equal(portal.profile.requiredCredits, 124);
 
   // Courses from flex-list

@@ -53,6 +53,7 @@ function normalizeLivePayload(raw: Record<string, unknown>): PortalPayload {
       year: profile.year,
       gpa: profile.gpa,
       earnedCredits: profile.earnedCredits,
+      inProgressCredits: profile.inProgressCredits,
       requiredCredits: profile.requiredCredits,
     },
     courses: Array.isArray(raw.courses) ? (raw.courses as PortalPayload['courses']) : [],

@@ -99,6 +99,7 @@ export interface StudentProfile {
   year?: string;
   gpa?: number;
   earnedCredits?: number;
+  inProgressCredits?: number;
   requiredCredits?: number;
 }
 
