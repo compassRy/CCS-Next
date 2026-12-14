@@ -2,8 +2,10 @@ import { motion } from 'framer-motion';
 import {
   ArrowLeft,
   Clock,
+  Download,
   ExternalLink,
   FileText,
+  Link2,
   Loader2,
   MapPin,
   Paperclip,
@@ -11,7 +13,33 @@ import {
   X,
 } from 'lucide-react';
 import { BottomSheet } from './BottomSheet';
-import type { CleanDocument, CourseItem, NoticeItem, PostbackAction } from '../types';
+import type { CleanDocument, CourseItem, NoticeDetailData, NoticeItem, PostbackAction } from '../types';
+
+function renderNoticeBodyWithLinks(text: string) {
+  const parts = text.split(/(https?:\/\/[^\s<>()「」『』【】]+)/g);
+  return parts.map((part, i) => {
+    if (/^https?:\/\//.test(part)) {
+      return (
+        <a
+          key={i}
+          href={part}
+          target="_blank"
+          rel="noreferrer"
+          style={{
+            textDecoration: 'underline',
+            textUnderlineOffset: 3,
+            wordBreak: 'break-all',
+            color: 'var(--ink)',
+            fontWeight: 600,
+          }}
+        >
+          {part}
+        </a>
+      );
+    }
+    return <span key={i}>{part}</span>;
+  });
+}
 
 export function CourseDetailSheet({
   course,
@@ -186,27 +214,63 @@ export function CourseDetailSheet({
 
 export function NoticeDetailSheet({
   notice,
+  detail,
+  loading,
+  error,
+  isLive,
   onClose,
   onOpenLive,
 }: {
   notice: NoticeItem | null;
+  detail?: NoticeDetailData | null;
+  loading?: boolean;
+  error?: string | null;
+  isLive?: boolean;
   onClose: () => void;
   onOpenLive: (url?: string | null, postback?: PostbackAction | null) => void;
 }) {
+  const attachments = detail?.attachments || [];
+  const fallbackAttachments =
+    attachments.length === 0 && notice?.attachments ? notice.attachments : [];
+  const attachmentCount = attachments.length || fallbackAttachments.length;
+  const links = detail?.links || [];
+  const displayTitle = detail?.title || notice?.title || '';
+  const displayDate = detail?.date || notice?.date || '';
+  const displaySender = detail?.sender || notice?.sender || '';
+  const displayBody = detail?.body || notice?.body || notice?.summary || '';
+  const isImportant = detail?.important || notice?.category === 'important';
+
   return (
-    <BottomSheet open={Boolean(notice)} onClose={onClose}>
+    <BottomSheet open={Boolean(notice)} onClose={onClose} wide>
       {notice && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
+                {isImportant && (
+                  <span className="tag tag-solid" style={{ fontSize: 10, padding: '2px 8px' }}>
+                    重要
+                  </span>
+                )}
+                {detail?.categories.map((cat) => (
+                  <span key={cat} className="tag" style={{ fontSize: 10, padding: '2px 8px' }}>
+                    {cat}
+                  </span>
+                ))}
                 <span className="tag mono" style={{ fontSize: 10 }}>
                   <Clock size={10} />
-                  {notice.date}
+                  {displayDate}
                 </span>
-                <span style={{ fontSize: 11, color: 'var(--ink-muted)' }}>{notice.sender}</span>
+                {displaySender && (
+                  <span style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>{displaySender}</span>
+                )}
+                {detail?.endDate && (
+                  <span className="mono" style={{ fontSize: 10.5, color: 'var(--ink-muted)' }}>
+                    〜{detail.endDate}
+                  </span>
+                )}
               </div>
-              <h3 style={{ margin: 0, fontSize: 18, fontWeight: 700, lineHeight: 1.4 }}>{notice.title}</h3>
+              <h3 style={{ margin: 0, fontSize: 18, fontWeight: 700, lineHeight: 1.4 }}>{displayTitle}</h3>
             </div>
             <button type="button" className="icon-btn" onClick={onClose} aria-label="閉じる">
               <X size={16} />
@@ -215,53 +279,200 @@ export function NoticeDetailSheet({
 
           <div className="hairline" />
 
-          <div
-            style={{
-              fontSize: 13.5,
-              lineHeight: 1.8,
-              color: 'var(--ink-secondary)',
-              whiteSpace: 'pre-line',
-            }}
-          >
-            {notice.body || notice.summary}
-          </div>
-
-          {notice.attachments && notice.attachments.length > 0 && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <div className="section-title">添付ファイル</div>
-              {notice.attachments.map((file) => (
-                <div
-                  key={file}
-                  className="card"
-                  style={{
-                    padding: '11px 14px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 8,
-                    fontSize: 12,
-                    fontWeight: 600,
-                  }}
-                >
-                  <Paperclip size={14} />
-                  <span>{file}</span>
-                </div>
-              ))}
+          {loading && !detail ? (
+            <div style={{ padding: '28px 0', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
+              <Loader2 size={20} className="spin" />
+              <span className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
+                お知らせ本文を読み込み中...
+              </span>
+            </div>
+          ) : (
+            <div
+              style={{
+                fontSize: 13.5,
+                lineHeight: 1.8,
+                color: 'var(--ink)',
+                whiteSpace: 'pre-wrap',
+                wordBreak: 'break-word',
+              }}
+            >
+              {displayBody ? renderNoticeBodyWithLinks(displayBody) : '本文はありません。'}
             </div>
           )}
 
-          {(notice.url || notice.postback) && (
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.98 }}
-              className="btn-primary"
-              onClick={() => {
-                onClose();
-                onOpenLive(notice.url, notice.postback);
+          {error && !detail && (
+            <div
+              className="card"
+              style={{
+                padding: '10px 14px',
+                fontSize: 12,
+                color: 'var(--ink-secondary)',
               }}
             >
-              <span>CCS ページ本文を読み込む</span>
-              <ExternalLink size={15} />
-            </motion.button>
+              詳細の取得に失敗しました（{error}）
+            </div>
+          )}
+
+          {attachmentCount > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div className="section-header" style={{ marginBottom: 0 }}>
+                <span className="section-title">添付資料</span>
+                <span className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
+                  {attachmentCount}件
+                </span>
+              </div>
+
+              <div className="home-group-card">
+                {attachments.length > 0
+                  ? attachments.map((att, idx) => {
+                      const href = isLive
+                        ? `/api/portal/download?url=${encodeURIComponent(att.url)}`
+                        : att.url;
+                      return (
+                        <div key={att.url}>
+                          <a
+                            href={href}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="home-row"
+                            style={{ padding: '12px 14px', alignItems: 'center' }}
+                          >
+                            <div
+                              style={{
+                                width: 34,
+                                height: 34,
+                                borderRadius: 10,
+                                background: 'var(--bg-muted)',
+                                display: 'grid',
+                                placeItems: 'center',
+                                flexShrink: 0,
+                              }}
+                            >
+                              <Paperclip size={15} />
+                            </div>
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <div
+                                style={{
+                                  fontSize: 13,
+                                  fontWeight: 600,
+                                  lineHeight: 1.45,
+                                  wordBreak: 'break-word',
+                                }}
+                              >
+                                {att.name}
+                              </div>
+                              {att.size && (
+                                <div className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)', marginTop: 2 }}>
+                                  {att.size}
+                                </div>
+                              )}
+                            </div>
+                            <Download size={15} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
+                          </a>
+                          {idx < attachments.length - 1 && (
+                            <div className="hairline" style={{ margin: '0 14px', width: 'auto' }} />
+                          )}
+                        </div>
+                      );
+                    })
+                  : fallbackAttachments.map((file, idx) => (
+                      <div key={file}>
+                        <div className="home-row" style={{ padding: '12px 14px', cursor: 'default' }}>
+                          <div
+                            style={{
+                              width: 34,
+                              height: 34,
+                              borderRadius: 10,
+                              background: 'var(--bg-muted)',
+                              display: 'grid',
+                              placeItems: 'center',
+                              flexShrink: 0,
+                            }}
+                          >
+                            <Paperclip size={15} />
+                          </div>
+                          <div style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: 600, lineHeight: 1.45, wordBreak: 'break-word' }}>
+                            {file}
+                          </div>
+                        </div>
+                        {idx < fallbackAttachments.length - 1 && (
+                          <div className="hairline" style={{ margin: '0 14px', width: 'auto' }} />
+                        )}
+                      </div>
+                    ))}
+              </div>
+            </div>
+          )}
+
+          {links.length > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div className="section-header" style={{ marginBottom: 0 }}>
+                <span className="section-title">関連リンク</span>
+                <span className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
+                  {links.length}件
+                </span>
+              </div>
+              <div className="home-group-card">
+                {links.map((lk, idx) => (
+                  <div key={lk.url}>
+                    <a
+                      href={lk.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="home-row"
+                      style={{ padding: '12px 14px', alignItems: 'center' }}
+                    >
+                      <div
+                        style={{
+                          width: 34,
+                          height: 34,
+                          borderRadius: 10,
+                          background: 'var(--bg-muted)',
+                          display: 'grid',
+                          placeItems: 'center',
+                          flexShrink: 0,
+                        }}
+                      >
+                        <Link2 size={15} />
+                      </div>
+                      <div style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: 600, lineHeight: 1.45, wordBreak: 'break-word' }}>
+                        {lk.label}
+                      </div>
+                      <ExternalLink size={15} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
+                    </a>
+                    {idx < links.length - 1 && (
+                      <div className="hairline" style={{ margin: '0 14px', width: 'auto' }} />
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {notice.url && (
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, paddingTop: 2 }}>
+              <a
+                href={notice.url}
+                target="_blank"
+                rel="noreferrer"
+                className="btn-secondary"
+                style={{ width: 'auto', padding: '9px 14px', fontSize: 12.5 }}
+              >
+                <span>公式CCSで開く</span>
+                <ExternalLink size={13} />
+              </a>
+              <button
+                type="button"
+                className="btn-secondary"
+                style={{ width: 'auto', padding: '9px 14px', fontSize: 12.5 }}
+                onClick={() => {
+                  onClose();
+                  onOpenLive(notice.url, notice.postback);
+                }}
+              >
+                <span>原文表示</span>
+              </button>
+            </div>
           )}
         </div>
       )}

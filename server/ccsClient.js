@@ -613,6 +613,23 @@ export class CcsSessionClient {
     return parseMessageDetailPage(result.html, result.url);
   }
 
+  async fetchNoticeDetail(targetUrl) {
+    if (!this.authenticated) {
+      throw new Error('ログインセッションがありません。');
+    }
+    const resolved = resolveAllowedCcsUrl(targetUrl, this.homeUrl || this.lastUrl || CCS_LOGIN_URL);
+    const result = await this.fetchSubresource(resolved, {
+      method: 'GET',
+      referer: this.homeUrl || this.lastUrl || CCS_LOGIN_URL,
+    });
+    if (/LOGINCCS\.aspx/i.test(result.url) && result.html.includes('ctlLoginPassword')) {
+      this.authenticated = false;
+      throw new Error('CCSのセッションが期限切れになりました。再度ログインしてください。');
+    }
+    this.touch();
+    return parseNoticeDetailPage(result.html, result.url);
+  }
+
   async fetchCourseDetail(targetUrl) {
     if (!this.authenticated) {
       throw new Error('ログインセッションがありません。');
@@ -2240,8 +2257,17 @@ export function extractCleanDocument(html, pageUrl) {
           const $cell = $(cell);
           const a = $cell.find('a, input[type="button"], input[type="submit"], button').first();
           const action = extractActionFromElement($, a, pageUrl);
+          const $lis = $cell.find('li');
+          const cellText =
+            $lis.length > 1
+              ? $lis
+                  .map((__, li) => cleanText($(li).text()))
+                  .get()
+                  .filter(Boolean)
+                  .join('\n')
+              : cleanText($cell.text());
           cells.push({
-            text: cleanText($cell.text()),
+            text: cellText,
             isHeader: cell.tagName?.toLowerCase() === 'th',
             url: action.url,
             postback: action.postback,
@@ -2256,11 +2282,13 @@ export function extractCleanDocument(html, pageUrl) {
     }
   });
 
-  // Extract actionable links on this page
+  // Extract actionable links on this page (scope to #ctl00_ContentMain when present to avoid global nav clutter)
   const actions = [];
   const seen = new Set();
-  $('a, input[type="button"], input[type="submit"], button').each((_, el) => {
+  const $actionScope = $('#ctl00_ContentMain').length > 0 ? $('#ctl00_ContentMain') : $.root();
+  $actionScope.find('a, input[type="button"], input[type="submit"], button').each((_, el) => {
     const $el = $(el);
+    if ($el.closest('header, nav, footer, .header, .gnav, .side-menu, #side_menu').length > 0) return;
     const label = cleanText($el.text() || $el.attr('value') || $el.attr('title'));
     if (!label || label.length > 80) return;
     const action = extractActionFromElement($, $el, pageUrl);
@@ -3195,5 +3223,109 @@ export function parseCalendarPage(html, pageUrl = CCS_CALENDAR_URL) {
     hasThisMonth: $('#ctl00_ContentMain_ctlBtnThisMonth, [name="ctl00$ContentMain$ctlBtnThisMonth"]').length > 0,
     annualPdfUrl,
     days,
+  };
+}
+
+export function parseNoticeDetailPage(html, pageUrl = '') {
+  const $ = cheerio.load(html);
+  const $scope = $('#ctl00_ContentMain').length > 0 ? $('#ctl00_ContentMain') : $.root();
+
+  let title = '';
+  let important = false;
+  let date = '';
+  let endDate = '';
+  let sender = '';
+  const categories = [];
+  let body = '';
+  const attachments = [];
+  const links = [];
+  const seenAtt = new Set();
+  const seenLinks = new Set();
+
+  $scope.find('table tr').each((_, tr) => {
+    const $cells = $(tr).children('th, td');
+    if ($cells.length < 2) return;
+    const label = cleanText($($cells[0]).text());
+    const $val = $($cells[1]);
+
+    if (label === '掲示日') {
+      date = cleanText($val.text());
+    } else if (label === '終了日') {
+      endDate = cleanText($val.text());
+    } else if (label === 'カテゴリ') {
+      $val.find('a').each((__, a) => {
+        const t = cleanText($(a).text());
+        if (t && !categories.includes(t)) categories.push(t);
+      });
+      if (categories.length === 0) {
+        const t = cleanText($val.text());
+        if (t) categories.push(t);
+      }
+    } else if (label === '掲示元') {
+      sender = cleanText($val.text());
+    } else if (label === '件名') {
+      const $clone = $val.clone();
+      const $badge = $clone.find('.top-list__notice');
+      if ($badge.length > 0) {
+        if (/重要/.test($badge.text())) important = true;
+        $badge.remove();
+      }
+      title = cleanText($clone.text());
+    } else if (label === '内容') {
+      const $area = $val.find('.keijiNaiyouArea').first();
+      body = extractHtmlWithNewlines($, $area.length > 0 ? $area : $val);
+    } else if (/^添付資料/.test(label)) {
+      const $attLinks =
+        $val.find('#ctl00_ContentMain_uctlKeijibanDetail1_ctlBulletFile a').length > 0
+          ? $val.find('#ctl00_ContentMain_uctlKeijibanDetail1_ctlBulletFile a')
+          : $val.find('li a, a');
+      $attLinks.each((__, a) => {
+        const $a = $(a);
+        const href = $a.attr('href');
+        const resolved = tryResolveCcsHref(href, pageUrl);
+        const rawLabel = cleanText($a.text());
+        if (!rawLabel || !resolved || seenAtt.has(resolved)) return;
+        seenAtt.add(resolved);
+        const sizeMatch = rawLabel.match(/^(.*?)\(([0-9.]+\s*(?:KB|MB|GB|B))\)$/i);
+        const name = sizeMatch ? cleanText(sizeMatch[1]) : rawLabel;
+        const size = sizeMatch ? sizeMatch[2].replace(/\s+/g, '') : undefined;
+        attachments.push({ name: name || rawLabel, size, url: resolved });
+      });
+    } else if (/^関連[ＵU]ＲＬ$|^関連URL$/i.test(label)) {
+      const $urlLinks =
+        $val.find('#ctl00_ContentMain_uctlKeijibanDetail1_ctlBulletLink a').length > 0
+          ? $val.find('#ctl00_ContentMain_uctlKeijibanDetail1_ctlBulletLink a')
+          : $val.find('li a, a');
+      $urlLinks.each((__, a) => {
+        const $a = $(a);
+        const href = cleanText($a.attr('href') || '');
+        if (!href || /^javascript:/i.test(href)) return;
+        const resolved = /^https?:\/\//i.test(href) ? href : tryResolveCcsHref(href, pageUrl);
+        if (!resolved || seenLinks.has(resolved)) return;
+        seenLinks.add(resolved);
+        const linkLabel = cleanText($a.text()) || resolved;
+        links.push({ label: linkLabel, url: resolved });
+      });
+    }
+  });
+
+  if (!body) {
+    const $area = $scope.find('.keijiNaiyouArea').first();
+    if ($area.length > 0) {
+      body = extractHtmlWithNewlines($, $area);
+    }
+  }
+
+  return {
+    url: pageUrl,
+    title: title || 'お知らせ',
+    important,
+    categories,
+    sender,
+    date,
+    endDate,
+    body,
+    attachments,
+    links,
   };
 }

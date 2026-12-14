@@ -136,6 +136,25 @@ export interface SurveyItem {
   postback?: PostbackAction | null;
 }
 
+export interface NoticeAttachment {
+  name: string;
+  size?: string;
+  url: string;
+}
+
+export interface NoticeDetailData {
+  url: string;
+  title: string;
+  important: boolean;
+  categories: string[];
+  sender: string;
+  date: string;
+  endDate: string;
+  body: string;
+  attachments: NoticeAttachment[];
+  links: { label: string; url: string }[];
+}
+
 export interface NoticeItem {
   id: string;
   title: string;

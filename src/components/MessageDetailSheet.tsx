@@ -177,61 +177,96 @@ export function MessageDetailContent({
           {/* Attachments */}
           {detail.attachments.length > 0 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <div className="section-title">添付ファイル</div>
-              {detail.attachments.map((att) =>
-                isLive && !att.url.startsWith('#') ? (
-                  <a
-                    key={att.url}
-                    href={`/api/portal/download?url=${encodeURIComponent(att.url)}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="card card-interactive"
-                    style={{
-                      padding: '11px 14px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 10,
-                      fontSize: 12,
-                      fontWeight: 600,
-                    }}
-                  >
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-                      <Paperclip size={14} style={{ flexShrink: 0 }} />
-                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {att.name}
-                      </span>
-                    </span>
-                    <Download size={14} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
-                  </a>
-                ) : (
-                  <button
-                    key={att.name}
-                    type="button"
-                    onClick={() => onNotify(`「${att.name}」はCCSログイン時にダウンロードできます`)}
-                    className="card card-interactive"
-                    style={{
-                      padding: '11px 14px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 10,
-                      fontSize: 12,
-                      fontWeight: 600,
-                      width: '100%',
-                      textAlign: 'left',
-                    }}
-                  >
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-                      <Paperclip size={14} style={{ flexShrink: 0 }} />
-                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {att.name}
-                      </span>
-                    </span>
-                    <Download size={14} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
-                  </button>
-                )
-              )}
+              <div className="section-header" style={{ marginBottom: 0 }}>
+                <span className="section-title">添付ファイル</span>
+                <span className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
+                  {detail.attachments.length}件
+                </span>
+              </div>
+              <div className="home-group-card">
+                {detail.attachments.map((att, idx) =>
+                  isLive && !att.url.startsWith('#') ? (
+                    <div key={att.url}>
+                      <a
+                        href={`/api/portal/download?url=${encodeURIComponent(att.url)}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="home-row"
+                        style={{ padding: '12px 14px', alignItems: 'center' }}
+                      >
+                        <div
+                          style={{
+                            width: 34,
+                            height: 34,
+                            borderRadius: 10,
+                            background: 'var(--bg-muted)',
+                            display: 'grid',
+                            placeItems: 'center',
+                            flexShrink: 0,
+                          }}
+                        >
+                          <Paperclip size={15} />
+                        </div>
+                        <span
+                          style={{
+                            flex: 1,
+                            minWidth: 0,
+                            fontSize: 13,
+                            fontWeight: 600,
+                            lineHeight: 1.45,
+                            wordBreak: 'break-word',
+                          }}
+                        >
+                          {att.name}
+                        </span>
+                        <Download size={15} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
+                      </a>
+                      {idx < detail.attachments.length - 1 && (
+                        <div className="hairline" style={{ margin: '0 14px', width: 'auto' }} />
+                      )}
+                    </div>
+                  ) : (
+                    <div key={att.name}>
+                      <button
+                        type="button"
+                        onClick={() => onNotify(`「${att.name}」はCCSログイン時にダウンロードできます`)}
+                        className="home-row"
+                        style={{ padding: '12px 14px', alignItems: 'center' }}
+                      >
+                        <div
+                          style={{
+                            width: 34,
+                            height: 34,
+                            borderRadius: 10,
+                            background: 'var(--bg-muted)',
+                            display: 'grid',
+                            placeItems: 'center',
+                            flexShrink: 0,
+                          }}
+                        >
+                          <Paperclip size={15} />
+                        </div>
+                        <span
+                          style={{
+                            flex: 1,
+                            minWidth: 0,
+                            fontSize: 13,
+                            fontWeight: 600,
+                            lineHeight: 1.45,
+                            wordBreak: 'break-word',
+                          }}
+                        >
+                          {att.name}
+                        </span>
+                        <Download size={15} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
+                      </button>
+                      {idx < detail.attachments.length - 1 && (
+                        <div className="hairline" style={{ margin: '0 14px', width: 'auto' }} />
+                      )}
+                    </div>
+                  )
+                )}
+              </div>
             </div>
           )}
 

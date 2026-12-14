@@ -77,6 +77,7 @@ import type {
   DayKey,
   MenuLinkItem,
   MessageFolder,
+  NoticeDetailData,
   NoticeItem,
   PortalPayload,
   PostbackAction,
@@ -187,6 +188,9 @@ export function App() {
   const [courseDetailLoading, setCourseDetailLoading] = useState(false);
   const [courseDetailError, setCourseDetailError] = useState<string | null>(null);
   const [selectedNotice, setSelectedNotice] = useState<NoticeItem | null>(null);
+  const [noticeDetailCache, setNoticeDetailCache] = useState<Record<string, NoticeDetailData>>({});
+  const [noticeDetailLoading, setNoticeDetailLoading] = useState(false);
+  const [noticeDetailError, setNoticeDetailError] = useState<string | null>(null);
 
   // Calendar state
   const [calendarCache, setCalendarCache] = useState<Record<string, CalendarMonthData>>({});
@@ -733,6 +737,7 @@ export function App() {
     }
 
     setSelectedNotice(notice);
+    setNoticeDetailError(null);
     if (notice.unread) {
       setPortal((prev) => {
         if (!prev) return prev;
@@ -741,6 +746,31 @@ export function App() {
           notices: prev.notices.map((n) => (n.id === notice.id ? { ...n, unread: false } : n)),
         };
       });
+    }
+
+    if (portal?.mode === 'live' && notice.url && !noticeDetailCache[notice.url]) {
+      const targetUrl = notice.url;
+      setNoticeDetailLoading(true);
+      void fetch(`/api/notices/detail?url=${encodeURIComponent(targetUrl)}`, {
+        credentials: 'same-origin',
+      })
+        .then(async (res) => {
+          const data = await res.json();
+          if (!res.ok || !data.ok || !data.detail) {
+            throw new Error(data.error || 'お知らせ詳細の取得に失敗しました。');
+          }
+          setNoticeDetailCache((prev) => ({ ...prev, [targetUrl]: data.detail as NoticeDetailData }));
+        })
+        .catch((err) => {
+          setNoticeDetailError(
+            err instanceof Error ? err.message : 'お知らせ詳細の取得に失敗しました。'
+          );
+        })
+        .finally(() => {
+          setNoticeDetailLoading(false);
+        });
+    } else {
+      setNoticeDetailLoading(false);
     }
   };
 
@@ -1453,6 +1483,10 @@ export function App() {
               {selectedNotice && (
                 <NoticeDetailSheet
                   notice={selectedNotice}
+                  detail={selectedNotice.url ? noticeDetailCache[selectedNotice.url] || null : null}
+                  loading={noticeDetailLoading}
+                  error={noticeDetailError}
+                  isLive={portal.mode === 'live'}
                   onClose={() => setSelectedNotice(null)}
                   onOpenLive={handleOpenLiveLink}
                 />

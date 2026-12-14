@@ -8,6 +8,7 @@ import {
   parseCourseDetailPage,
   parseMessageDetailPage,
   parseMessagesListPage,
+  parseNoticeDetailPage,
   parsePortalPage,
 } from './ccsClient.js';
 
@@ -1081,4 +1082,62 @@ test('parseCourseDetailPage extracts all 15+ themes across both <ol> lists insid
   assert.deepEqual(parsed.themes[0], { index: 1, label: '1回', title: '第1回テーマ' });
   assert.deepEqual(parsed.themes[8], { index: 9, label: '9回', title: '第9回テーマ' });
   assert.deepEqual(parsed.themes[14], { index: 15, label: '15回', title: '第15回テーマ' });
+});
+
+test('parseNoticeDetailPage extracts TP11011 body, categories, multiple attachments, and links cleanly', () => {
+  const html = `
+    <div id="ctl00_ContentMain">
+      <table>
+        <tr><th>掲示日</th><td>2026/12/14 11:00</td></tr>
+        <tr><th>カテゴリ</th><td><a href="#">履修</a> <a href="#">注意事項</a></td></tr>
+        <tr><th>掲示元</th><td><a href="#">教務課</a></td></tr>
+        <tr><th>件名</th><td>【2026秋定期試験】時間割掲示<span class="top-list__notice">重要</span></td></tr>
+        <tr><th>終了日</th><td>2027/01/31</td></tr>
+        <tr>
+          <th>内容</th>
+          <td><div class="keijiNaiyouArea">学生のみなさんへ<br><br>時間割を確認してください。</div></td>
+        </tr>
+        <tr>
+          <th>関連ＵＲＬ</th>
+          <td>
+            <ul id="ctl00_ContentMain_uctlKeijibanDetail1_ctlBulletLink">
+              <li><a href="https://example.org/reserve">予約サイト</a></li>
+            </ul>
+          </td>
+        </tr>
+        <tr>
+          <th>添付資料</th>
+          <td>
+            <ul id="ctl00_ContentMain_uctlKeijibanDetail1_ctlBulletFile">
+              <li><a href="https://ccs2.ngu.ac.jp/CCS2/WebSite/Storage/?key=aaa&amp;download=1">時間割表の注意事項.pdf(100.88KB)</a></li>
+              <li><a href="https://ccs2.ngu.ac.jp/CCS2/WebSite/Storage/?key=bbb&amp;download=1">2026年度秋学期定期試験時間割.pdf(1.00MB)</a></li>
+            </ul>
+          </td>
+        </tr>
+      </table>
+    </div>
+  `;
+  const parsed = parseNoticeDetailPage(
+    html,
+    'https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Top/TP11011.aspx?keiji_seq=11775'
+  );
+  assert.equal(parsed.title, '【2026秋定期試験】時間割掲示');
+  assert.equal(parsed.important, true);
+  assert.deepEqual(parsed.categories, ['履修', '注意事項']);
+  assert.equal(parsed.sender, '教務課');
+  assert.equal(parsed.date, '2026/12/14 11:00');
+  assert.equal(parsed.endDate, '2027/01/31');
+  assert.equal(parsed.body, '学生のみなさんへ\n\n時間割を確認してください。');
+  assert.equal(parsed.attachments.length, 2);
+  assert.deepEqual(parsed.attachments[0], {
+    name: '時間割表の注意事項.pdf',
+    size: '100.88KB',
+    url: 'https://ccs2.ngu.ac.jp/CCS2/WebSite/Storage/?key=aaa&download=1',
+  });
+  assert.deepEqual(parsed.attachments[1], {
+    name: '2026年度秋学期定期試験時間割.pdf',
+    size: '1.00MB',
+    url: 'https://ccs2.ngu.ac.jp/CCS2/WebSite/Storage/?key=bbb&download=1',
+  });
+  assert.deepEqual(parsed.links, [{ label: '予約サイト', url: 'https://example.org/reserve' }]);
 });
