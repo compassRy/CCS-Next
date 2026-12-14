@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, animate, motion, useMotionValue } from 'framer-motion';
 import {
   ArrowUpRight,
   Calendar,
@@ -132,6 +132,8 @@ export function HomeView({
 
   const [timetableDayOffset, setTimetableDayOffset] = useState<number>(() => fallbackOffset);
   const [timetableSwipeDir, setTimetableSwipeDir] = useState<1 | -1>(1);
+  const swipeDragX = useMotionValue(0);
+  const swipeTouchRef = useRef<{ x: number; y: number; locked: 'x' | 'y' | null } | null>(null);
 
   const activeWeekdayIdx = (baseWeekdayIdx + ((timetableDayOffset % 7) + 7)) % 7;
   const activeDayKey = DAY_KEYS_BY_WEEKDAY[activeWeekdayIdx];
@@ -600,26 +602,52 @@ export function HomeView({
             <div
               className="home-group-card"
               style={{ overflow: 'hidden', touchAction: 'pan-y' }}
+              onTouchStart={(e) => {
+                const t = e.touches[0];
+                if (!t) return;
+                swipeTouchRef.current = { x: t.clientX, y: t.clientY, locked: null };
+              }}
+              onTouchMove={(e) => {
+                const st = swipeTouchRef.current;
+                const t = e.touches[0];
+                if (!st || !t) return;
+                const dx = t.clientX - st.x;
+                const dy = t.clientY - st.y;
+                if (st.locked === null && (Math.abs(dx) > 6 || Math.abs(dy) > 6)) {
+                  st.locked = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+                }
+                if (st.locked === 'x') {
+                  swipeDragX.set(dx * 0.45);
+                }
+              }}
+              onTouchEnd={(e) => {
+                const st = swipeTouchRef.current;
+                swipeTouchRef.current = null;
+                const t = e.changedTouches[0];
+                if (!st || !t) {
+                  animate(swipeDragX, 0, { duration: 0.14 });
+                  return;
+                }
+                const dx = t.clientX - st.x;
+                if (st.locked === 'x' && Math.abs(dx) >= 42) {
+                  swipeDragX.set(0);
+                  stepTimetableDay(dx < 0 ? 1 : -1);
+                } else {
+                  animate(swipeDragX, 0, { duration: 0.14 });
+                }
+              }}
+              onTouchCancel={() => {
+                swipeTouchRef.current = null;
+                animate(swipeDragX, 0, { duration: 0.14 });
+              }}
             >
-              <motion.div
-                key={`${activeDayKey}:${timetableDayOffset}`}
-                initial={{ opacity: 0.35, x: timetableSwipeDir * 32 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-                drag="x"
-                dragDirectionLock
-                dragConstraints={{ left: 0, right: 0 }}
-                dragElastic={0.25}
-                onDragEnd={(_, info) => {
-                  if (info.offset.x < -45 || info.velocity.x < -280) {
-                    stepTimetableDay(1);
-                  } else if (info.offset.x > 45 || info.velocity.x > 280) {
-                    stepTimetableDay(-1);
-                  }
-                }}
-                style={{ cursor: 'grab', touchAction: 'pan-y' }}
-                whileDrag={{ cursor: 'grabbing' }}
-              >
+              <motion.div style={{ x: swipeDragX, touchAction: 'pan-y' }}>
+                <motion.div
+                  key={`${activeDayKey}:${timetableDayOffset}`}
+                  initial={{ x: timetableSwipeDir * 28 }}
+                  animate={{ x: 0 }}
+                  transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }}
+                >
                   {displayCourses.length === 0 ? (
                     <div
                       style={{
@@ -716,6 +744,7 @@ export function HomeView({
                     })
                   )}
                 </motion.div>
+              </motion.div>
             </div>
           </motion.section>
         )}
