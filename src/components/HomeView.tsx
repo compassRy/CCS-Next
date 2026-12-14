@@ -133,7 +133,13 @@ export function HomeView({
   const [timetableDayOffset, setTimetableDayOffset] = useState<number>(() => fallbackOffset);
   const [timetableSwipeDir, setTimetableSwipeDir] = useState<1 | -1>(1);
   const swipeDragX = useMotionValue(0);
-  const swipeTouchRef = useRef<{ x: number; y: number; locked: 'x' | 'y' | null } | null>(null);
+  const swipeTouchRef = useRef<{
+    pointerId: number;
+    x: number;
+    y: number;
+    locked: 'x' | 'y' | null;
+  } | null>(null);
+  const suppressSwipeClickRef = useRef(false);
 
   const activeWeekdayIdx = (baseWeekdayIdx + ((timetableDayOffset % 7) + 7)) % 7;
   const activeDayKey = DAY_KEYS_BY_WEEKDAY[activeWeekdayIdx];
@@ -601,44 +607,68 @@ export function HomeView({
 
             <div
               className="home-group-card"
-              style={{ overflow: 'hidden', touchAction: 'pan-y' }}
-              onTouchStart={(e) => {
-                const t = e.touches[0];
-                if (!t) return;
-                swipeTouchRef.current = { x: t.clientX, y: t.clientY, locked: null };
+              style={{ overflow: 'hidden', touchAction: 'pan-y', userSelect: 'none', cursor: 'grab' }}
+              onPointerDown={(e) => {
+                if (e.pointerType === 'mouse' && e.button !== 0) return;
+                swipeTouchRef.current = {
+                  pointerId: e.pointerId,
+                  x: e.clientX,
+                  y: e.clientY,
+                  locked: null,
+                };
+                suppressSwipeClickRef.current = false;
               }}
-              onTouchMove={(e) => {
+              onPointerMove={(e) => {
                 const st = swipeTouchRef.current;
-                const t = e.touches[0];
-                if (!st || !t) return;
-                const dx = t.clientX - st.x;
-                const dy = t.clientY - st.y;
+                if (!st || st.pointerId !== e.pointerId) return;
+                const dx = e.clientX - st.x;
+                const dy = e.clientY - st.y;
                 if (st.locked === null && (Math.abs(dx) > 6 || Math.abs(dy) > 6)) {
                   st.locked = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+                  if (st.locked === 'x') {
+                    try {
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                    } catch {
+                      // Ignore capture errors
+                    }
+                  }
                 }
                 if (st.locked === 'x') {
+                  suppressSwipeClickRef.current = true;
                   swipeDragX.set(dx * 0.45);
                 }
               }}
-              onTouchEnd={(e) => {
+              onPointerUp={(e) => {
                 const st = swipeTouchRef.current;
+                if (!st || st.pointerId !== e.pointerId) return;
                 swipeTouchRef.current = null;
-                const t = e.changedTouches[0];
-                if (!st || !t) {
-                  animate(swipeDragX, 0, { duration: 0.14 });
-                  return;
+                try {
+                  if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                    e.currentTarget.releasePointerCapture(e.pointerId);
+                  }
+                } catch {
+                  // Ignore release errors
                 }
-                const dx = t.clientX - st.x;
-                if (st.locked === 'x' && Math.abs(dx) >= 42) {
+                const dx = e.clientX - st.x;
+                if (st.locked === 'x' && Math.abs(dx) >= 40) {
                   swipeDragX.set(0);
                   stepTimetableDay(dx < 0 ? 1 : -1);
                 } else {
                   animate(swipeDragX, 0, { duration: 0.14 });
                 }
               }}
-              onTouchCancel={() => {
+              onPointerCancel={(e) => {
+                const st = swipeTouchRef.current;
+                if (!st || st.pointerId !== e.pointerId) return;
                 swipeTouchRef.current = null;
                 animate(swipeDragX, 0, { duration: 0.14 });
+              }}
+              onClickCapture={(e) => {
+                if (suppressSwipeClickRef.current) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  suppressSwipeClickRef.current = false;
+                }
               }}
             >
               <motion.div style={{ x: swipeDragX, touchAction: 'pan-y' }}>
