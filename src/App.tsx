@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import {
   Bell,
@@ -16,6 +16,12 @@ import {
 import { isDirectCcsSubmissionUrl } from './utils/ccsLinks';
 import { isRecentNotificationDate } from './utils/dates';
 import { parseSavedTheme, resolveTheme } from './utils/theme';
+import {
+  collectUnseenUpdates,
+  getMessageUpdateKey,
+  getNoticeUpdateKey,
+  markUpdatesAsSeen,
+} from './utils/updates';
 import { PERIOD_TIMES } from './data/scheduleMeta';
 import { LoginScreen } from './components/LoginScreen';
 import { HomeView } from './components/HomeView';
@@ -52,6 +58,9 @@ const LiveReaderSheet = lazy(() =>
 );
 const NoticeDetailSheet = lazy(() =>
   import('./components/DetailSheets').then((m) => ({ default: m.NoticeDetailSheet }))
+);
+const UpdatesOverlaySheet = lazy(() =>
+  import('./components/UpdatesOverlaySheet').then((m) => ({ default: m.UpdatesOverlaySheet }))
 );
 import type {
   AppTab,
@@ -192,6 +201,13 @@ export function App() {
   const [readerLoading, setReaderLoading] = useState(false);
   const [readerHistory, setReaderHistory] = useState<CleanDocument[]>([]);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [updatesOverlayOpen, setUpdatesOverlayOpen] = useState(false);
+  const [unseenUpdates, setUnseenUpdates] = useState<{
+    messages: CcsMessageItem[];
+    notices: NoticeItem[];
+    keys: string[];
+  }>({ messages: [], notices: [], keys: [] });
+  const updatesCheckedRef = useRef(false);
   const [isDesktop, setIsDesktop] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.matchMedia('(min-width: 1024px)').matches : false
   );
@@ -541,6 +557,8 @@ export function App() {
     setMessageFolder('all');
     setMessagePage(1);
     const normalized = normalizeLivePayload(data.portal);
+    updatesCheckedRef.current = false;
+    setUpdatesOverlayOpen(false);
     setPortal(normalized);
     saveCachedPortal(normalized);
     setActiveTab('home');
@@ -550,6 +568,8 @@ export function App() {
   const handleLogout = async () => {
     await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
     clearCachedPortal();
+    updatesCheckedRef.current = false;
+    setUpdatesOverlayOpen(false);
     setPortal(null);
     setActiveCourse(null);
     setCourseDetailCache({});
@@ -675,6 +695,7 @@ export function App() {
   );
 
   const handleSelectMessage = (msg: CcsMessageItem) => {
+    markUpdatesAsSeen([getMessageUpdateKey(msg)], portal?.profile.loginId);
     const inlineOnDesktop = isDesktop && activeTab === 'messages';
     setSelectedMessagePreview(msg);
     if (!msg.url) {
@@ -685,6 +706,7 @@ export function App() {
   };
 
   const handleSelectNotice = (notice: NoticeItem) => {
+    markUpdatesAsSeen([getNoticeUpdateKey(notice)], portal?.profile.loginId);
     if (portal?.mode === 'live' && notice.url && /TP10011\.aspx|TP10121\.aspx/i.test(notice.url)) {
       const preview: CcsMessageItem = {
         id: notice.id,
@@ -882,6 +904,46 @@ export function App() {
   const allMessagesData: CcsMessageListData | null = portal
     ? messagesCache['all:1'] || activeMessagesData
     : null;
+
+  useEffect(() => {
+    if (!portal || portal.mode !== 'live') return;
+    const allList = messagesCache['all:1'];
+    if (!allList || updatesCheckedRef.current) return;
+    updatesCheckedRef.current = true;
+
+    const found = collectUnseenUpdates(
+      allList.messages,
+      portal.notices,
+      portal.profile.loginId
+    );
+    if (found.messages.length > 0 || found.notices.length > 0) {
+      setUnseenUpdates(found);
+      setUpdatesOverlayOpen(true);
+    }
+  }, [portal, messagesCache]);
+
+  const handleDismissUpdatesOverlay = useCallback(() => {
+    markUpdatesAsSeen(unseenUpdates.keys, portal?.profile.loginId);
+    setUpdatesOverlayOpen(false);
+  }, [unseenUpdates.keys, portal?.profile.loginId]);
+
+  const handleOpenMessageFromOverlay = useCallback(
+    (msg: CcsMessageItem) => {
+      markUpdatesAsSeen(unseenUpdates.keys, portal?.profile.loginId);
+      setUpdatesOverlayOpen(false);
+      handleSelectMessage(msg);
+    },
+    [unseenUpdates.keys, portal?.profile.loginId] // eslint-disable-line react-hooks/exhaustive-deps
+  );
+
+  const handleOpenNoticeFromOverlay = useCallback(
+    (notice: NoticeItem) => {
+      markUpdatesAsSeen(unseenUpdates.keys, portal?.profile.loginId);
+      setUpdatesOverlayOpen(false);
+      handleSelectNotice(notice);
+    },
+    [unseenUpdates.keys, portal?.profile.loginId] // eslint-disable-line react-hooks/exhaustive-deps
+  );
 
   const latestMessages = allMessagesData ? allMessagesData.messages : [];
   const recentMessageCount = latestMessages.filter((m) => isRecentNotificationDate(m.date, 3)).length;
@@ -1361,6 +1423,17 @@ export function App() {
 
               {/* Detail Bottom Sheets / Modals */}
               <Suspense fallback={null}>
+              {updatesOverlayOpen && (
+                <UpdatesOverlaySheet
+                  open={updatesOverlayOpen}
+                  messages={unseenUpdates.messages}
+                  notices={unseenUpdates.notices}
+                  onSelectMessage={handleOpenMessageFromOverlay}
+                  onSelectNotice={handleOpenNoticeFromOverlay}
+                  onDismissAll={handleDismissUpdatesOverlay}
+                />
+              )}
+
               {selectedNotice && (
                 <NoticeDetailSheet
                   notice={selectedNotice}
