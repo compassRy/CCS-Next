@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowUpRight,
@@ -76,6 +76,12 @@ function fmtShortDate(iso: string) {
 
 const DAY_KEYS_BY_WEEKDAY: DayKey[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 
+const timetableSlideVariants = {
+  enter: (dir: 1 | -1) => ({ opacity: 0, x: dir * 56 }),
+  center: { opacity: 1, x: 0 },
+  exit: (dir: 1 | -1) => ({ opacity: 0, x: dir * -56 }),
+};
+
 function parseClockMinutes(hhmm?: string): number | null {
   if (!hhmm) return null;
   const m = hhmm.trim().match(/^(\d{1,2}):(\d{2})$/);
@@ -132,7 +138,6 @@ export function HomeView({
 
   const [timetableDayOffset, setTimetableDayOffset] = useState<number>(() => fallbackOffset);
   const [timetableSwipeDir, setTimetableSwipeDir] = useState<1 | -1>(1);
-  const swipeTouchRef = useRef<{ x: number; y: number } | null>(null);
 
   const activeWeekdayIdx = (baseWeekdayIdx + ((timetableDayOffset % 7) + 7)) % 7;
   const activeDayKey = DAY_KEYS_BY_WEEKDAY[activeWeekdayIdx];
@@ -601,30 +606,29 @@ export function HomeView({
             <div
               className="home-group-card"
               style={{ overflow: 'hidden', touchAction: 'pan-y' }}
-              onTouchStart={(e) => {
-                const t = e.touches[0];
-                if (!t) return;
-                swipeTouchRef.current = { x: t.clientX, y: t.clientY };
-              }}
-              onTouchEnd={(e) => {
-                const start = swipeTouchRef.current;
-                swipeTouchRef.current = null;
-                const t = e.changedTouches[0];
-                if (!start || !t) return;
-                const dx = t.clientX - start.x;
-                const dy = t.clientY - start.y;
-                if (Math.abs(dx) >= 42 && Math.abs(dx) > Math.abs(dy) * 1.2) {
-                  stepTimetableDay(dx < 0 ? 1 : -1);
-                }
-              }}
             >
-              <AnimatePresence mode="wait" initial={false}>
+              <AnimatePresence mode="popLayout" initial={false} custom={timetableSwipeDir}>
                 <motion.div
                   key={`${activeDayKey}:${timetableDayOffset}`}
-                  initial={{ opacity: 0, x: timetableSwipeDir * 24 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: timetableSwipeDir * -24 }}
-                  transition={{ duration: 0.16, ease: 'easeOut' }}
+                  custom={timetableSwipeDir}
+                  variants={timetableSlideVariants}
+                  initial="enter"
+                  animate="center"
+                  exit="exit"
+                  transition={{ type: 'spring', stiffness: 460, damping: 38, mass: 0.75 }}
+                  drag="x"
+                  dragDirectionLock
+                  dragConstraints={{ left: 0, right: 0 }}
+                  dragElastic={0.32}
+                  onDragEnd={(_, info) => {
+                    if (info.offset.x < -45 || info.velocity.x < -280) {
+                      stepTimetableDay(1);
+                    } else if (info.offset.x > 45 || info.velocity.x > 280) {
+                      stepTimetableDay(-1);
+                    }
+                  }}
+                  style={{ cursor: 'grab', touchAction: 'pan-y' }}
+                  whileDrag={{ cursor: 'grabbing' }}
                 >
                   {displayCourses.length === 0 ? (
                     <div
