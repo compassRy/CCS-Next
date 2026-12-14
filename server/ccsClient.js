@@ -3092,6 +3092,14 @@ export function parseCalendarPage(html, pageUrl = CCS_CALENDAR_URL) {
       const url = tryResolveCcsHref(rawHref, pageUrl);
       const postback = parsePostbackCall($a.attr('onclick') || rawHref || '') || null;
 
+      let courseId = null;
+      if (url) {
+        const jugyouMatch = url.match(/[?&]jugyou_id=([^&#]+)/i);
+        if (jugyouMatch) {
+          courseId = decodeURIComponent(jugyouMatch[1]);
+        }
+      }
+
       let kind = 'event';
       let period = null;
       let campus = null;
@@ -3103,7 +3111,9 @@ export function parseCalendarPage(html, pageUrl = CCS_CALENDAR_URL) {
         period = Number(lecMatch[1]);
       } else if (/\bclub\b/.test(liClass)) {
         kind = 'club';
-      } else if (/\bevent\b/.test(liClass)) {
+      } else if (courseId || (url && /JP03001\.aspx/i.test(url))) {
+        kind = 'lecture';
+      } else if (/\bevent\b/.test(liClass) || /チャペル|礼拝/.test(rawTitle)) {
         if (/チャペル|礼拝/.test(rawTitle)) {
           kind = 'chapel';
         } else {
@@ -3113,14 +3123,6 @@ export function parseCalendarPage(html, pageUrl = CCS_CALENDAR_URL) {
         if (bracketMatch) {
           campus = cleanText(bracketMatch[1]);
           title = cleanText(bracketMatch[2]) || rawTitle;
-        }
-      }
-
-      let courseId = null;
-      if (url) {
-        const jugyouMatch = url.match(/[?&]jugyou_id=([^&#]+)/i);
-        if (jugyouMatch) {
-          courseId = decodeURIComponent(jugyouMatch[1]);
         }
       }
 

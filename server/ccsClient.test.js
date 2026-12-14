@@ -981,6 +981,30 @@ test('parseCalendarPage extracts chapel events, holidays, breaks, exams, and cou
   assert.equal(parsed.days[4].dayLabel, '試験予備日');
 });
 
+test('parseCalendarPage classifies exam-day JP03001 course links without lecture_N class as lecture', () => {
+  const html = `
+    <span id="ctl00_ContentMain_lblThisMonth">2027年1月</span>
+    <table>
+      <tbody id="ctl00_ContentMain_ctlTbody">
+        <tr>
+          <td class="exam">
+            <span class="day">21</span>
+            <ul>
+              <li class="exam_item">
+                <a href="https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Jugyo/JP03001.aspx?jugyou_id=78704">キリ概説２</a>
+              </li>
+            </ul>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  `;
+  const parsed = parseCalendarPage(html, 'https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Top/TP19001.aspx');
+  assert.equal(parsed.days[0].events.length, 1);
+  assert.equal(parsed.days[0].events[0].kind, 'lecture');
+  assert.equal(parsed.days[0].events[0].courseId, '78704');
+});
+
 test('applyAlertsToCourses matches by jugyou_id and enriches generic status notes with dates', () => {
   const courses = [
     {

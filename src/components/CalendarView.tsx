@@ -63,7 +63,7 @@ function getDayStatusLabel(day: CalendarDayItem): string | null {
 function filterDayEvents(events: CalendarEventItem[], filter: CalendarFilter): CalendarEventItem[] {
   if (filter === 'all') return events;
   if (filter === 'chapel') {
-    return events.filter((e) => e.kind === 'chapel' || e.kind === 'event');
+    return events.filter((e) => e.kind === 'chapel');
   }
   if (filter === 'academic') {
     return events.filter((e) => e.kind === 'lecture' || e.kind === 'club');
@@ -115,7 +115,7 @@ export function CalendarView({
     for (const day of calendar.days) {
       if (day.isOtherMonth) continue;
       for (const ev of day.events) {
-        if (ev.kind === 'chapel' || ev.kind === 'event') {
+        if (ev.kind === 'chapel') {
           list.push({ day, event: ev });
         }
       }

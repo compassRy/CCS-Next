@@ -240,7 +240,7 @@ export function HomeView({
       previewChapels: baseDays
         .flatMap((d) =>
           d.events
-            .filter((ev) => ev.kind === 'chapel' || ev.kind === 'event')
+            .filter((ev) => ev.kind === 'chapel')
             .map((ev) => ({ day: d, event: ev }))
         )
         .slice(0, 3),
