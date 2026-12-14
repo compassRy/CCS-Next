@@ -444,14 +444,13 @@ test('CcsSessionClient parses exact NGU CCS2 TP01001.aspx and JP02001.aspx flex-
     'https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Jugyo/JP22002.aspx?jugyou_id=79901&eqkbn=2&eqseq=24'
   );
 
-  // Notices from ctlLeftColumn (no nav items like 時間割・TODO or 個人情報)
-  assert.equal(portal.notices.length, 2);
-  assert.equal(portal.notices[0].title, '【重要】作文課題について');
-  assert.equal(portal.notices[0].sender, '[月2]日本語表現');
-  assert.equal(portal.notices[0].date, '12/09');
+  // Notices from ctlLeftColumn BBS only (excluding TP10011 contact-box messages to avoid duplicate with Messages tab)
+  assert.equal(portal.notices.length, 1);
+  assert.equal(portal.notices[0].title, '学内イベントのご案内');
+  assert.equal(portal.notices[0].sender, '広報室');
+  assert.equal(portal.notices[0].date, '12/11');
   assert.equal(portal.notices[0].unread, true);
-  assert.equal(portal.notices[1].sender, '広報室');
-  assert.equal(portal.notices[1].date, '12/11');
+  assert.equal(portal.notices.some((n) => n.url?.includes('TP10011.aspx')), false);
   assert.equal(portal.notices.some((n) => n.title === '時間割・TODO' || n.title === '個人情報'), false);
 
   // Alerts from ctlMBanner

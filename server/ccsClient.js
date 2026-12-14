@@ -1966,40 +1966,8 @@ function extractNguLeftColumnNotices($, pageUrl) {
   const notices = [];
   const seen = new Set();
 
-  // 1. Contact box (授業連絡 / 学校から)
-  $left.find('section.top-contact li.top-list__item').each((_, el) => {
-    const $li = $(el);
-    const $a = $li.find('a').first();
-    const action = extractActionFromElement($, $a, pageUrl);
-    const $titleClone = $li.find('.top-contact__title').first().clone();
-    const badgeText = cleanText($titleClone.find('.top-list__notice').text());
-    $titleClone.find('.top-list__notice').remove();
-    const titleText = cleanText($titleClone.text());
-    if (!titleText) return;
-
-    const meta = cleanText($li.find('.top-contact__date').text());
-    const dateMatch = meta.match(/(\d{4}[\/.-]\d{1,2}[\/.-]\d{1,2}|\d{1,2}\/\d{1,2})\s*$/);
-    const date = dateMatch ? dateMatch[1] : '新着';
-    const sender = cleanText(meta.replace(dateMatch?.[0] || '', '')) || 'CCS連絡BOX';
-    const key = `${titleText}|${action.url || ''}`;
-    if (seen.has(key)) return;
-    seen.add(key);
-
-    const isImportant = /重要|必読/.test(`${titleText} ${badgeText}`);
-    notices.push({
-      id: `live-notice-${notices.length + 1}`,
-      title: titleText.slice(0, 120),
-      summary: `${sender} · ${date} — ${titleText}`.slice(0, 220),
-      date,
-      category: isImportant ? 'important' : classifyNoticeCategory(`${titleText} ${sender}`),
-      sender,
-      unread: /未読/.test(badgeText),
-      url: action.url,
-      postback: action.postback,
-    });
-  });
-
-  // 2. BBS (新着・重要・学生掲示板・ランキング)
+  // BBS notices only (section.top-bbs / TP11011.aspx).
+  // Contact box items (section.top-contact / TP10011.aspx) are already served in the dedicated Messages tab.
   $left.find('section.top-bbs ul.top-list li.top-list__item').each((_, el) => {
     const $li = $(el);
     const $a = $li.find('a').first();
