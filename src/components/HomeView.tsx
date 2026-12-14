@@ -76,12 +76,6 @@ function fmtShortDate(iso: string) {
 
 const DAY_KEYS_BY_WEEKDAY: DayKey[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 
-const timetableSlideVariants = {
-  enter: (dir: 1 | -1) => ({ opacity: 0, x: dir * 56 }),
-  center: { opacity: 1, x: 0 },
-  exit: (dir: 1 | -1) => ({ opacity: 0, x: dir * -56 }),
-};
-
 function parseClockMinutes(hhmm?: string): number | null {
   if (!hhmm) return null;
   const m = hhmm.trim().match(/^(\d{1,2}):(\d{2})$/);
@@ -607,29 +601,25 @@ export function HomeView({
               className="home-group-card"
               style={{ overflow: 'hidden', touchAction: 'pan-y' }}
             >
-              <AnimatePresence mode="popLayout" initial={false} custom={timetableSwipeDir}>
-                <motion.div
-                  key={`${activeDayKey}:${timetableDayOffset}`}
-                  custom={timetableSwipeDir}
-                  variants={timetableSlideVariants}
-                  initial="enter"
-                  animate="center"
-                  exit="exit"
-                  transition={{ type: 'spring', stiffness: 460, damping: 38, mass: 0.75 }}
-                  drag="x"
-                  dragDirectionLock
-                  dragConstraints={{ left: 0, right: 0 }}
-                  dragElastic={0.32}
-                  onDragEnd={(_, info) => {
-                    if (info.offset.x < -45 || info.velocity.x < -280) {
-                      stepTimetableDay(1);
-                    } else if (info.offset.x > 45 || info.velocity.x > 280) {
-                      stepTimetableDay(-1);
-                    }
-                  }}
-                  style={{ cursor: 'grab', touchAction: 'pan-y' }}
-                  whileDrag={{ cursor: 'grabbing' }}
-                >
+              <motion.div
+                key={`${activeDayKey}:${timetableDayOffset}`}
+                initial={{ opacity: 0.35, x: timetableSwipeDir * 32 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                drag="x"
+                dragDirectionLock
+                dragConstraints={{ left: 0, right: 0 }}
+                dragElastic={0.25}
+                onDragEnd={(_, info) => {
+                  if (info.offset.x < -45 || info.velocity.x < -280) {
+                    stepTimetableDay(1);
+                  } else if (info.offset.x > 45 || info.velocity.x > 280) {
+                    stepTimetableDay(-1);
+                  }
+                }}
+                style={{ cursor: 'grab', touchAction: 'pan-y' }}
+                whileDrag={{ cursor: 'grabbing' }}
+              >
                   {displayCourses.length === 0 ? (
                     <div
                       style={{
@@ -726,7 +716,6 @@ export function HomeView({
                     })
                   )}
                 </motion.div>
-              </AnimatePresence>
             </div>
           </motion.section>
         )}
