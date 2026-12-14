@@ -2,7 +2,41 @@ import { isRecentNotificationDate } from './dates';
 import type { CcsMessageItem, NoticeItem } from '../types';
 
 const SEEN_KEY_PREFIX = 'vibe-ccs-seen-updates-v1';
+const HIDE_TODAY_KEY_PREFIX = 'vibe-ccs-updates-hidden-date-v1';
 const MAX_STORED_KEYS = 250;
+
+export function getTodayDateKey(now: Date = new Date()): string {
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function hideTodayStorageKeyFor(loginId?: string): string {
+  return loginId ? `${HIDE_TODAY_KEY_PREFIX}:${loginId}` : HIDE_TODAY_KEY_PREFIX;
+}
+
+export function isUpdatesOverlayHiddenToday(
+  loginId?: string,
+  now: Date = new Date()
+): boolean {
+  try {
+    return localStorage.getItem(hideTodayStorageKeyFor(loginId)) === getTodayDateKey(now);
+  } catch {
+    return false;
+  }
+}
+
+export function hideUpdatesOverlayToday(
+  loginId?: string,
+  now: Date = new Date()
+): void {
+  try {
+    localStorage.setItem(hideTodayStorageKeyFor(loginId), getTodayDateKey(now));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 function stripHistoryToken(url?: string | null): string {
   if (!url) return '';

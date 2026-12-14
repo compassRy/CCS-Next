@@ -20,6 +20,8 @@ import {
   collectUnseenUpdates,
   getMessageUpdateKey,
   getNoticeUpdateKey,
+  hideUpdatesOverlayToday,
+  isUpdatesOverlayHiddenToday,
   markUpdatesAsSeen,
 } from './utils/updates';
 import { PERIOD_TIMES } from './data/scheduleMeta';
@@ -911,6 +913,8 @@ export function App() {
     if (!allList || updatesCheckedRef.current) return;
     updatesCheckedRef.current = true;
 
+    if (isUpdatesOverlayHiddenToday(portal.profile.loginId)) return;
+
     const found = collectUnseenUpdates(
       allList.messages,
       portal.notices,
@@ -922,13 +926,22 @@ export function App() {
     }
   }, [portal, messagesCache]);
 
-  const handleDismissUpdatesOverlay = useCallback(() => {
-    markUpdatesAsSeen(unseenUpdates.keys, portal?.profile.loginId);
-    setUpdatesOverlayOpen(false);
-  }, [unseenUpdates.keys, portal?.profile.loginId]);
+  const handleDismissUpdatesOverlay = useCallback(
+    (hideToday?: boolean) => {
+      if (hideToday) {
+        hideUpdatesOverlayToday(portal?.profile.loginId);
+      }
+      markUpdatesAsSeen(unseenUpdates.keys, portal?.profile.loginId);
+      setUpdatesOverlayOpen(false);
+    },
+    [unseenUpdates.keys, portal?.profile.loginId]
+  );
 
   const handleOpenMessageFromOverlay = useCallback(
-    (msg: CcsMessageItem) => {
+    (msg: CcsMessageItem, hideToday?: boolean) => {
+      if (hideToday) {
+        hideUpdatesOverlayToday(portal?.profile.loginId);
+      }
       markUpdatesAsSeen(unseenUpdates.keys, portal?.profile.loginId);
       setUpdatesOverlayOpen(false);
       handleSelectMessage(msg);
@@ -937,7 +950,10 @@ export function App() {
   );
 
   const handleOpenNoticeFromOverlay = useCallback(
-    (notice: NoticeItem) => {
+    (notice: NoticeItem, hideToday?: boolean) => {
+      if (hideToday) {
+        hideUpdatesOverlayToday(portal?.profile.loginId);
+      }
       markUpdatesAsSeen(unseenUpdates.keys, portal?.profile.loginId);
       setUpdatesOverlayOpen(false);
       handleSelectNotice(notice);
