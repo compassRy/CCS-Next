@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowUpRight,
   Calendar,
   Check,
+  ChevronLeft,
   ChevronRight,
   Clock,
   ExternalLink,
@@ -120,23 +121,43 @@ export function HomeView({
   const todayWeekdayIdx = DAY_KEYS_BY_WEEKDAY.indexOf(todayKey);
   const baseWeekdayIdx = todayWeekdayIdx >= 0 ? todayWeekdayIdx : now.getDay();
 
-  const fallbackDay =
-    todayCourses.length === 0
-      ? (() => {
-          for (let offset = 1; offset <= 7; offset++) {
-            const d = DAY_KEYS_BY_WEEKDAY[(baseWeekdayIdx + offset) % 7];
-            if (portal.courses.some((c) => c.day === d)) return d;
-          }
-          return null;
-        })()
-      : null;
+  const fallbackOffset = useMemo(() => {
+    if (todayCourses.length > 0) return 0;
+    for (let offset = 1; offset <= 7; offset++) {
+      const d = DAY_KEYS_BY_WEEKDAY[(baseWeekdayIdx + offset) % 7];
+      if (portal.courses.some((c) => c.day === d)) return offset;
+    }
+    return 0;
+  }, [todayCourses.length, baseWeekdayIdx, portal.courses]);
 
-  const displayCourses =
-    todayCourses.length > 0
-      ? todayCourses
-      : fallbackDay
-        ? portal.courses.filter((c) => c.day === fallbackDay).sort((a, b) => a.period - b.period)
-        : [];
+  const [timetableDayOffset, setTimetableDayOffset] = useState<number>(() => fallbackOffset);
+  const [timetableSwipeDir, setTimetableSwipeDir] = useState<1 | -1>(1);
+  const swipeTouchRef = useRef<{ x: number; y: number } | null>(null);
+
+  const activeWeekdayIdx = (baseWeekdayIdx + ((timetableDayOffset % 7) + 7)) % 7;
+  const activeDayKey = DAY_KEYS_BY_WEEKDAY[activeWeekdayIdx];
+
+  const displayCourses = useMemo(
+    () =>
+      portal.courses
+        .filter((c) => c.day === activeDayKey)
+        .sort((a, b) => a.period - b.period),
+    [portal.courses, activeDayKey]
+  );
+
+  const timetableTitle =
+    timetableDayOffset === 0
+      ? '今日の時間割'
+      : timetableDayOffset === 1
+        ? `明日の時間割（${weekdaysJa[activeWeekdayIdx]}）`
+        : timetableDayOffset === -1
+          ? `昨日の時間割（${weekdaysJa[activeWeekdayIdx]}）`
+          : `${weekdaysJa[activeWeekdayIdx]}曜日の時間割`;
+
+  const stepTimetableDay = (delta: 1 | -1) => {
+    setTimetableSwipeDir(delta);
+    setTimetableDayOffset((prev) => prev + delta);
+  };
 
   const nextCourseInfo = useMemo<{ course: CourseItem; badge: string; isToday: boolean } | null>(() => {
     const activeToday = todayCourses.filter((c) => c.status !== 'cancelled');
@@ -522,101 +543,186 @@ export function HomeView({
           </motion.section>
         )}
 
-        {/* Today's / Next Day's Timetable in a Single Clean Grouped Card */}
-        {displayCourses.length > 0 && (
+        {/* Today's / Swipable Day Timetable in a Single Clean Grouped Card */}
+        {portal.courses.length > 0 && (
           <motion.section variants={fadeUp}>
             <div className="home-section-head">
-              <span className="home-section-title">
-                {todayCourses.length > 0 ? '今日の時間割' : '次の授業日の時間割'}
-              </span>
-              <button type="button" className="section-link" style={{ fontSize: 13 }} onClick={() => onJumpTab('timetable')}>
-                すべて見る <ChevronRight size={15} />
-              </button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                <span className="home-section-title">{timetableTitle}</span>
+                {timetableDayOffset !== 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTimetableSwipeDir(timetableDayOffset > 0 ? -1 : 1);
+                      setTimetableDayOffset(0);
+                    }}
+                    className="tag"
+                    style={{
+                      fontSize: 11,
+                      padding: '2px 8px',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    今日へ
+                  </button>
+                )}
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                <button
+                  type="button"
+                  onClick={() => stepTimetableDay(-1)}
+                  className="icon-btn"
+                  aria-label="前の日の時間割"
+                  style={{ width: 28, height: 28 }}
+                >
+                  <ChevronLeft size={14} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => stepTimetableDay(1)}
+                  className="icon-btn"
+                  aria-label="次の日の時間割"
+                  style={{ width: 28, height: 28 }}
+                >
+                  <ChevronRight size={14} />
+                </button>
+                <button
+                  type="button"
+                  className="section-link"
+                  style={{ fontSize: 13, marginLeft: 4 }}
+                  onClick={() => onJumpTab('timetable')}
+                >
+                  すべて見る <ChevronRight size={15} />
+                </button>
+              </div>
             </div>
 
-            <div className="home-group-card">
-              {displayCourses.map((course, idx) => {
-                const isCancelled = course.status === 'cancelled';
-                return (
-                  <div key={course.id}>
-                    <button
-                      type="button"
-                      className="home-row"
-                      onClick={() => onSelectCourse(course)}
-                      style={{ opacity: isCancelled ? 0.56 : 1 }}
+            <div
+              className="home-group-card"
+              style={{ overflow: 'hidden', touchAction: 'pan-y' }}
+              onTouchStart={(e) => {
+                const t = e.touches[0];
+                if (!t) return;
+                swipeTouchRef.current = { x: t.clientX, y: t.clientY };
+              }}
+              onTouchEnd={(e) => {
+                const start = swipeTouchRef.current;
+                swipeTouchRef.current = null;
+                const t = e.changedTouches[0];
+                if (!start || !t) return;
+                const dx = t.clientX - start.x;
+                const dy = t.clientY - start.y;
+                if (Math.abs(dx) >= 42 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+                  stepTimetableDay(dx < 0 ? 1 : -1);
+                }
+              }}
+            >
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.div
+                  key={`${activeDayKey}:${timetableDayOffset}`}
+                  initial={{ opacity: 0, x: timetableSwipeDir * 24 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: timetableSwipeDir * -24 }}
+                  transition={{ duration: 0.16, ease: 'easeOut' }}
+                >
+                  {displayCourses.length === 0 ? (
+                    <div
+                      style={{
+                        padding: '22px 18px',
+                        textAlign: 'center',
+                        fontSize: 13,
+                        color: 'var(--ink-muted)',
+                      }}
                     >
-                      <div
-                        style={{
-                          width: 52,
-                          display: 'flex',
-                          flexDirection: 'column',
-                          alignItems: 'center',
-                          borderRight: '1px solid var(--border)',
-                          paddingRight: 14,
-                          flexShrink: 0,
-                        }}
-                      >
-                        <span className="mono" style={{ fontSize: 20, fontWeight: 800, lineHeight: 1 }}>
-                          {course.period}
-                        </span>
-                        <span className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)', marginTop: 5 }}>
-                          {course.startTime}
-                        </span>
-                      </div>
-
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <span
-                            style={{
-                              fontSize: 15.5,
-                              fontWeight: 700,
-                              textDecoration: isCancelled ? 'line-through' : 'none',
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                              whiteSpace: 'nowrap',
-                            }}
+                      {weekdaysJa[activeWeekdayIdx]}曜日の授業はありません
+                    </div>
+                  ) : (
+                    displayCourses.map((course, idx) => {
+                      const isCancelled = course.status === 'cancelled';
+                      return (
+                        <div key={course.id}>
+                          <button
+                            type="button"
+                            className="home-row"
+                            onClick={() => onSelectCourse(course)}
+                            style={{ opacity: isCancelled ? 0.56 : 1 }}
                           >
-                            {course.title}
-                          </span>
-                          {course.status === 'room_changed' && (
-                            <span className="status-pill is-room" style={{ fontSize: 10, padding: '2px 8px' }}>
-                              教室変更
-                            </span>
-                          )}
-                          {isCancelled && (
-                            <span className="status-pill is-cancel" style={{ fontSize: 10, padding: '2px 8px' }}>
-                              休講
-                            </span>
-                          )}
-                          {!isCancelled && /補講/.test(course.statusNote || '') && (
-                            <span className="status-pill is-makeup" style={{ fontSize: 10, padding: '2px 8px' }}>
-                              補講
-                            </span>
-                          )}
-                        </div>
-                        <div
-                          style={{
-                            marginTop: 4,
-                            fontSize: 13,
-                            color: 'var(--ink-secondary)',
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
-                          }}
-                        >
-                          {course.room}
-                          {course.instructor ? ` · ${course.instructor}` : ''}
-                        </div>
-                      </div>
+                            <div
+                              style={{
+                                width: 52,
+                                display: 'flex',
+                                flexDirection: 'column',
+                                alignItems: 'center',
+                                borderRight: '1px solid var(--border)',
+                                paddingRight: 14,
+                                flexShrink: 0,
+                              }}
+                            >
+                              <span className="mono" style={{ fontSize: 20, fontWeight: 800, lineHeight: 1 }}>
+                                {course.period}
+                              </span>
+                              <span className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)', marginTop: 5 }}>
+                                {course.startTime}
+                              </span>
+                            </div>
 
-                      <ChevronRight size={17} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
-                    </button>
-                    {idx < displayCourses.length - 1 && (
-                      <div className="hairline" style={{ margin: '0 18px', width: 'auto' }} />
-                    )}
-                  </div>
-                );
-              })}
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                <span
+                                  style={{
+                                    fontSize: 15.5,
+                                    fontWeight: 700,
+                                    textDecoration: isCancelled ? 'line-through' : 'none',
+                                    overflow: 'hidden',
+                                    textOverflow: 'ellipsis',
+                                    whiteSpace: 'nowrap',
+                                  }}
+                                >
+                                  {course.title}
+                                </span>
+                                {course.status === 'room_changed' && (
+                                  <span className="status-pill is-room" style={{ fontSize: 10, padding: '2px 8px' }}>
+                                    教室変更
+                                  </span>
+                                )}
+                                {isCancelled && (
+                                  <span className="status-pill is-cancel" style={{ fontSize: 10, padding: '2px 8px' }}>
+                                    休講
+                                  </span>
+                                )}
+                                {!isCancelled && /補講/.test(course.statusNote || '') && (
+                                  <span className="status-pill is-makeup" style={{ fontSize: 10, padding: '2px 8px' }}>
+                                    補講
+                                  </span>
+                                )}
+                              </div>
+                              <div
+                                style={{
+                                  marginTop: 4,
+                                  fontSize: 13,
+                                  color: 'var(--ink-secondary)',
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                  whiteSpace: 'nowrap',
+                                }}
+                              >
+                                {course.room}
+                                {course.instructor ? ` · ${course.instructor}` : ''}
+                              </div>
+                            </div>
+
+                            <ChevronRight size={17} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
+                          </button>
+                          {idx < displayCourses.length - 1 && (
+                            <div className="hairline" style={{ margin: '0 18px', width: 'auto' }} />
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
+                </motion.div>
+              </AnimatePresence>
             </div>
           </motion.section>
         )}
