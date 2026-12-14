@@ -2905,13 +2905,24 @@ export function parseCourseDetailPage(html, pageUrl) {
     });
   });
 
-  // Lecture themes (note: #ctl00_ContentMain_themelist is itself the <ol>)
+  // Lecture themes (CCS2 splits 1-8 and 9-16 across two <ol>s inside #ctl00_ContentMain_ctlPanelThemeList)
   const themes = [];
+  const $panelThemeItems = $('#ctl00_ContentMain_ctlPanelThemeList ol > li');
   const $themeItems =
-    $('#ctl00_ContentMain_themelist > li').length > 0
-      ? $('#ctl00_ContentMain_themelist > li')
-      : $('#ctl00_ContentMain_ctlPanelThemeList ol > li');
+    $panelThemeItems.length > 0
+      ? $panelThemeItems
+      : $('#ctl00_ContentMain_themelist > li');
   $themeItems.each((idx, li) => {
+    const numText = cleanText($(li).find('.num').first().text());
+    const contentText = cleanText($(li).find('.theme_content').first().text());
+    if (numText || contentText) {
+      themes.push({
+        index: idx + 1,
+        label: numText || `${idx + 1}回`,
+        title: contentText || numText,
+      });
+      return;
+    }
     const raw = cleanText($(li).text());
     if (!raw) return;
     const m = raw.match(/^(\d+回)\s*(.*)$/);

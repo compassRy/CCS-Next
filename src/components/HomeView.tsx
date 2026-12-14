@@ -102,13 +102,6 @@ export function HomeView({
 }: HomeViewProps) {
   const [now, setNow] = useState(() => new Date());
 
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      setNow(new Date());
-    }, 30_000);
-    return () => window.clearInterval(timer);
-  }, []);
-
   const weekdaysJa = ['日', '月', '火', '水', '木', '金', '土'];
   const dateTag = `${now.getMonth() + 1}月${now.getDate()}日（${weekdaysJa[now.getDay()]}）`;
   const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
@@ -145,7 +138,7 @@ export function HomeView({
         ? portal.courses.filter((c) => c.day === fallbackDay).sort((a, b) => a.period - b.period)
         : [];
 
-  const nextCourseInfo = useMemo<{ course: CourseItem; badge: string } | null>(() => {
+  const nextCourseInfo = useMemo<{ course: CourseItem; badge: string; isToday: boolean } | null>(() => {
     const activeToday = todayCourses.filter((c) => c.status !== 'cancelled');
     for (const c of activeToday) {
       const periodMeta = PERIOD_TIMES[c.period as 1 | 2 | 3 | 4 | 5 | 6];
@@ -156,6 +149,7 @@ export function HomeView({
         return {
           course: c,
           badge: `${inProgress ? '授業中' : '次の授業'} · ${c.period}限`,
+          isToday: true,
         };
       }
     }
@@ -176,6 +170,7 @@ export function HomeView({
         return {
           course: dayCourses[0],
           badge: `次の授業 · ${dayLabel} ${dayCourses[0].period}限`,
+          isToday: false,
         };
       }
     }
@@ -184,12 +179,46 @@ export function HomeView({
       return {
         course: portal.courses[0],
         badge: `次の授業 · ${portal.courses[0].period}限`,
+        isToday: false,
       };
     }
     return null;
   }, [todayCourses, nowMinutes, baseWeekdayIdx, portal.courses]);
 
   const nextCourse = nextCourseInfo?.course ?? null;
+
+  const countdown = useMemo<{
+    mins: number;
+    secs: number;
+    progressPct: number;
+  } | null>(() => {
+    if (!nextCourseInfo?.isToday) return null;
+    const c = nextCourseInfo.course;
+    const periodMeta = PERIOD_TIMES[c.period as 1 | 2 | 3 | 4 | 5 | 6];
+    const startMin = parseClockMinutes(c.startTime || periodMeta?.start);
+    if (startMin === null) return null;
+
+    const startAt = new Date(now);
+    startAt.setHours(Math.floor(startMin / 60), startMin % 60, 0, 0);
+    const diffMs = startAt.getTime() - now.getTime();
+    const windowMs = 15 * 60 * 1000;
+    if (diffMs <= 0 || diffMs > windowMs) return null;
+
+    const remainSec = Math.ceil(diffMs / 1000);
+    return {
+      mins: Math.floor(remainSec / 60),
+      secs: remainSec % 60,
+      progressPct: Math.min(100, Math.max(0, ((windowMs - diffMs) / windowMs) * 100)),
+    };
+  }, [nextCourseInfo, now]);
+
+  useEffect(() => {
+    const intervalMs = countdown ? 1_000 : 30_000;
+    const timer = window.setInterval(() => {
+      setNow(new Date());
+    }, intervalMs);
+    return () => window.clearInterval(timer);
+  }, [Boolean(countdown)]);
 
   const surveys = portal.surveys || [];
   const pendingAssignments = portal.assignments.filter((a) => !a.completed);
@@ -324,6 +353,63 @@ export function HomeView({
                 </div>
               );
             })()}
+
+            {countdown && (
+              <div style={{ marginTop: 18 }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'baseline',
+                    justifyContent: 'space-between',
+                    gap: 10,
+                    marginBottom: 8,
+                  }}
+                >
+                  <span
+                    style={{
+                      fontSize: 12,
+                      fontWeight: 600,
+                      color: 'var(--inverted-muted)',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 5,
+                    }}
+                  >
+                    <Clock size={12} />
+                    授業開始まで
+                  </span>
+                  <span
+                    className="mono"
+                    style={{
+                      fontSize: 16,
+                      fontWeight: 700,
+                      letterSpacing: '-0.02em',
+                      fontVariantNumeric: 'tabular-nums',
+                    }}
+                  >
+                    あと {countdown.mins}分{String(countdown.secs).padStart(2, '0')}秒
+                  </span>
+                </div>
+                <div
+                  style={{
+                    height: 6,
+                    borderRadius: 999,
+                    background: 'color-mix(in srgb, var(--inverted-ink) 18%, transparent)',
+                    overflow: 'hidden',
+                  }}
+                >
+                  <div
+                    style={{
+                      height: '100%',
+                      width: `${countdown.progressPct.toFixed(1)}%`,
+                      borderRadius: 999,
+                      background: 'var(--inverted-ink)',
+                      transition: 'width 0.45s linear',
+                    }}
+                  />
+                </div>
+              </div>
+            )}
 
             <div
               style={{

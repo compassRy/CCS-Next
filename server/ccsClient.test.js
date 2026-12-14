@@ -1035,3 +1035,26 @@ test('applyAlertsToCourses matches by jugyou_id and enriches generic status note
   assert.equal(courses[2].status, 'cancelled');
   assert.equal(courses[2].statusNote, '12/18 金曜2限 休講');
 });
+
+test('parseCourseDetailPage extracts all 15+ themes across both <ol> lists inside ctlPanelThemeList', () => {
+  const firstHalf = Array.from({ length: 8 }, (_, i) =>
+    `<li><span class="num">${i + 1}回</span><span class="theme_content">第${i + 1}回テーマ</span></li>`
+  ).join('');
+  const secondHalf = Array.from({ length: 7 }, (_, i) =>
+    `<li><span class="num">${i + 9}回</span><span class="theme_content">第${i + 9}回テーマ</span></li>`
+  ).join('');
+  const html = `
+    <div id="ctl00_ContentMain_ctlPanelThemeList">
+      <div><ol id="ctl00_ContentMain_themelist" class="clearfix">${firstHalf}</ol></div>
+      <div><ol class="clearfix">${secondHalf}</ol></div>
+    </div>
+  `;
+  const parsed = parseCourseDetailPage(
+    html,
+    'https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Jugyo/JP03001.aspx?jugyou_id=78815'
+  );
+  assert.equal(parsed.themes.length, 15);
+  assert.deepEqual(parsed.themes[0], { index: 1, label: '1回', title: '第1回テーマ' });
+  assert.deepEqual(parsed.themes[8], { index: 9, label: '9回', title: '第9回テーマ' });
+  assert.deepEqual(parsed.themes[14], { index: 15, label: '15回', title: '第15回テーマ' });
+});
