@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowUpRight,
@@ -12,6 +12,7 @@ import {
   MapPin,
   User,
 } from 'lucide-react';
+import { PERIOD_TIMES } from '../data/scheduleMeta';
 import { isDirectCcsSubmissionUrl } from '../utils/ccsLinks';
 import { isRecentNotificationDate } from '../utils/dates';
 import { getTimeGreeting } from '../utils/theme';
@@ -72,6 +73,18 @@ function fmtShortDate(iso: string) {
   return m ? `${Number(m[2])}/${Number(m[3])}` : iso;
 }
 
+const DAY_KEYS_BY_WEEKDAY: DayKey[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+
+function parseClockMinutes(hhmm?: string): number | null {
+  if (!hhmm) return null;
+  const m = hhmm.trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return null;
+  const h = Number(m[1]);
+  const min = Number(m[2]);
+  if (!Number.isFinite(h) || !Number.isFinite(min)) return null;
+  return h * 60 + min;
+}
+
 export function HomeView({
   portal,
   todayKey,
@@ -87,10 +100,19 @@ export function HomeView({
   onOpenCalendar,
   onOpenLiveLink,
 }: HomeViewProps) {
-  const now = new Date();
+  const [now, setNow] = useState(() => new Date());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setNow(new Date());
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
   const weekdaysJa = ['日', '月', '火', '水', '木', '金', '土'];
   const dateTag = `${now.getMonth() + 1}月${now.getDate()}日（${weekdaysJa[now.getDay()]}）`;
   const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
 
   const greeting = getTimeGreeting(now);
   const rawName = (portal.profile.name || '').trim();
@@ -102,11 +124,18 @@ export function HomeView({
     .filter((c) => c.day === todayKey)
     .sort((a, b) => a.period - b.period);
 
+  const todayWeekdayIdx = DAY_KEYS_BY_WEEKDAY.indexOf(todayKey);
+  const baseWeekdayIdx = todayWeekdayIdx >= 0 ? todayWeekdayIdx : now.getDay();
+
   const fallbackDay =
     todayCourses.length === 0
-      ? (['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const).find((d) =>
-          portal.courses.some((c) => c.day === d)
-        ) || null
+      ? (() => {
+          for (let offset = 1; offset <= 7; offset++) {
+            const d = DAY_KEYS_BY_WEEKDAY[(baseWeekdayIdx + offset) % 7];
+            if (portal.courses.some((c) => c.day === d)) return d;
+          }
+          return null;
+        })()
       : null;
 
   const displayCourses =
@@ -116,11 +145,51 @@ export function HomeView({
         ? portal.courses.filter((c) => c.day === fallbackDay).sort((a, b) => a.period - b.period)
         : [];
 
-  const nextCourse =
-    todayCourses.find((c) => c.status !== 'cancelled') ||
-    displayCourses.find((c) => c.status !== 'cancelled') ||
-    portal.courses[0] ||
-    null;
+  const nextCourseInfo = useMemo<{ course: CourseItem; badge: string } | null>(() => {
+    const activeToday = todayCourses.filter((c) => c.status !== 'cancelled');
+    for (const c of activeToday) {
+      const periodMeta = PERIOD_TIMES[c.period as 1 | 2 | 3 | 4 | 5 | 6];
+      const startMin = parseClockMinutes(c.startTime || periodMeta?.start);
+      const endMin = parseClockMinutes(c.endTime || periodMeta?.end);
+      if (endMin === null || endMin > nowMinutes) {
+        const inProgress = startMin !== null && startMin <= nowMinutes;
+        return {
+          course: c,
+          badge: `${inProgress ? '授業中' : '次の授業'} · ${c.period}限`,
+        };
+      }
+    }
+
+    for (let offset = 1; offset <= 7; offset++) {
+      const targetIdx = (baseWeekdayIdx + offset) % 7;
+      const targetDay = DAY_KEYS_BY_WEEKDAY[targetIdx];
+      const dayCourses = portal.courses
+        .filter((c) => c.day === targetDay && c.status !== 'cancelled')
+        .sort((a, b) => a.period - b.period);
+      if (dayCourses.length > 0) {
+        const dayLabel =
+          offset === 1
+            ? '明日'
+            : offset === 7
+              ? `来週${weekdaysJa[targetIdx]}曜`
+              : `${weekdaysJa[targetIdx]}曜`;
+        return {
+          course: dayCourses[0],
+          badge: `次の授業 · ${dayLabel} ${dayCourses[0].period}限`,
+        };
+      }
+    }
+
+    if (portal.courses[0]) {
+      return {
+        course: portal.courses[0],
+        badge: `次の授業 · ${portal.courses[0].period}限`,
+      };
+    }
+    return null;
+  }, [todayCourses, nowMinutes, baseWeekdayIdx, portal.courses]);
+
+  const nextCourse = nextCourseInfo?.course ?? null;
 
   const surveys = portal.surveys || [];
   const pendingAssignments = portal.assignments.filter((a) => !a.completed);
@@ -214,7 +283,7 @@ export function HomeView({
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18 }}>
               <span className="tag tag-inv" style={{ fontSize: 12, padding: '4px 11px', fontWeight: 700 }}>
-                次の授業 · {nextCourse.period}限
+                {nextCourseInfo?.badge || `次の授業 · ${nextCourse.period}限`}
               </span>
               <span
                 className="mono"
