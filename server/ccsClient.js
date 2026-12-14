@@ -1569,14 +1569,19 @@ export function extractAssignmentsFromHtml(html, pageUrl) {
   }
 
   const hasLeftCol = $('#ctl00_ContentMain_ctlLeftColumn').length > 0;
-  if (hasTodoGrid || hasLeftCol) {
+  const isNguTimetableOrPortal =
+    hasTodoGrid ||
+    hasLeftCol ||
+    /JP02001\.aspx|TP01001\.aspx/i.test(pageUrl || '') ||
+    $('[id^="ctl00_ContentMain_"]').length > 0;
+  if (isNguTimetableOrPortal) {
     return assignments.slice(0, 30);
   }
 
   // Generic fallback for non-NGU HTML fixtures
   $('tr, li, dl').each((_, el) => {
     const $el = $(el);
-    if ($el.find('table').length > 0) return;
+    if ($el.hasClass('flex-row-header') || $el.find('table').length > 0) return;
     const text = cleanText($el.text());
     if (text.length < 8 || text.length > 280) return;
     if (!/課題|レポート|小テスト|提出|締切|期限/.test(text)) return;
