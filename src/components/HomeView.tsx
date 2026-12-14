@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { isDirectCcsSubmissionUrl } from '../utils/ccsLinks';
 import { isRecentNotificationDate } from '../utils/dates';
+import { getTimeGreeting } from '../utils/theme';
 import type {
   AppTab,
   AssignmentItem,
@@ -90,6 +91,12 @@ export function HomeView({
   const weekdaysJa = ['日', '月', '火', '水', '木', '金', '土'];
   const dateTag = `${now.getMonth() + 1}月${now.getDate()}日（${weekdaysJa[now.getDay()]}）`;
   const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+
+  const greeting = getTimeGreeting(now);
+  const rawName = (portal.profile.name || '').trim();
+  const hasRealName = Boolean(rawName) && rawName !== portal.profile.loginId;
+  const displayName = hasRealName && !/(さん|様)$/.test(rawName) ? `${rawName}さん` : rawName;
+  const greetingText = displayName ? `${greeting}、${displayName}` : greeting;
 
   const todayCourses = portal.courses
     .filter((c) => c.day === todayKey)
@@ -185,13 +192,13 @@ export function HomeView({
         <h2
           style={{
             margin: 0,
-            fontSize: 'clamp(26px, 4vw, 32px)',
+            fontSize: 'clamp(24px, 3.8vw, 31px)',
             fontWeight: 700,
             letterSpacing: '-0.025em',
-            lineHeight: 1.2,
+            lineHeight: 1.25,
           }}
         >
-          {portal.profile.name}
+          {greetingText}
         </h2>
       </motion.section>
 

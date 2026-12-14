@@ -8,21 +8,23 @@ import {
   Globe,
   LogOut,
   MessageSquarePlus,
-  Moon,
+  Palette,
   Sliders,
   Smartphone,
-  Sun,
 } from 'lucide-react';
+import { THEME_OPTIONS } from '../utils/theme';
 import type { PortalPayload, ThemeMode } from '../types';
 
 interface SettingsViewProps {
   portal: PortalPayload;
   theme: ThemeMode;
+  resolvedThemeLabel: string;
+  autoPeriodLabel?: string;
   reducedMotion: boolean;
   isStandalone: boolean;
   canNativeInstall: boolean;
   installPromptDismissed: boolean;
-  onToggleTheme: () => void;
+  onSelectTheme: (theme: ThemeMode) => void;
   onToggleMotion: () => void;
   onOpenInstallGuide: () => void;
   onToggleInstallPromptAuto: () => void;
@@ -34,11 +36,13 @@ interface SettingsViewProps {
 export function SettingsView({
   portal,
   theme,
+  resolvedThemeLabel,
+  autoPeriodLabel,
   reducedMotion,
   isStandalone,
   canNativeInstall,
   installPromptDismissed,
-  onToggleTheme,
+  onSelectTheme,
   onToggleMotion,
   onOpenInstallGuide,
   onToggleInstallPromptAuto,
@@ -67,32 +71,49 @@ export function SettingsView({
           </div>
 
           <div className="card" style={{ padding: 6 }}>
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.985 }}
-              onClick={onToggleTheme}
-              style={{
-                width: '100%',
-                padding: '13px 12px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 12,
-              }}
-            >
+            <div style={{ padding: '12px 12px 4px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
-                {theme === 'light' ? <Sun size={16} /> : <Moon size={16} />}
+                <Palette size={16} />
                 <div style={{ textAlign: 'left' }}>
                   <div style={{ fontSize: 13.5, fontWeight: 600 }}>外観テーマ</div>
                   <div style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
-                    {theme === 'light' ? 'ライト（白基調）' : 'ダーク（黒基調）'}
+                    {theme === 'auto'
+                      ? `オート（${autoPeriodLabel || ''}・${resolvedThemeLabel}）`
+                      : resolvedThemeLabel}
                   </div>
                 </div>
               </div>
-              <span className="tag mono" style={{ fontSize: 10 }}>
-                {theme === 'light' ? 'LIGHT' : 'DARK'}
-              </span>
-            </motion.button>
+            </div>
+
+            <div className="theme-picker-grid">
+              {THEME_OPTIONS.map((opt) => {
+                const active = theme === opt.id;
+                return (
+                  <motion.button
+                    key={opt.id}
+                    type="button"
+                    whileTap={{ scale: 0.97 }}
+                    onClick={() => onSelectTheme(opt.id)}
+                    className={`theme-option-btn ${active ? 'active' : ''}`}
+                    aria-pressed={active}
+                  >
+                    <span className="theme-swatch" style={{ background: opt.swatchBg }} />
+                    <span style={{ minWidth: 0 }}>
+                      <span style={{ display: 'block', fontSize: 13, fontWeight: 700 }}>{opt.label}</span>
+                      <span style={{ display: 'block', fontSize: 10.5, color: 'var(--ink-muted)' }}>
+                        {opt.description}
+                      </span>
+                    </span>
+                  </motion.button>
+                );
+              })}
+            </div>
+
+            {theme === 'auto' && (
+              <div style={{ padding: '0 14px 12px', fontSize: 11, color: 'var(--ink-muted)', lineHeight: 1.6 }}>
+                朝: ペーパー / 昼: ライト / 夕: ダスク / 夜: ダーク
+              </div>
+            )}
 
             <div className="hairline" style={{ margin: '0 12px', width: 'auto' }} />
 

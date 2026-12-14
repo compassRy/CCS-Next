@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import {
   Bell,
@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { isDirectCcsSubmissionUrl } from './utils/ccsLinks';
 import { isRecentNotificationDate } from './utils/dates';
+import { parseSavedTheme, resolveTheme } from './utils/theme';
 import { PERIOD_TIMES } from './data/scheduleMeta';
 import { LoginScreen } from './components/LoginScreen';
 import { HomeView } from './components/HomeView';
@@ -106,10 +107,10 @@ function normalizeLivePayload(raw: Record<string, unknown>): PortalPayload {
 }
 
 export function App() {
-  const [theme, setTheme] = useState<ThemeMode>(() => {
-    const saved = localStorage.getItem('ccs-mono-theme');
-    return saved === 'dark' ? 'dark' : 'light';
-  });
+  const [theme, setTheme] = useState<ThemeMode>(() =>
+    parseSavedTheme(localStorage.getItem('ccs-mono-theme'))
+  );
+  const [themeTick, setThemeTick] = useState(0);
   const [reducedMotion, setReducedMotion] = useState<boolean>(() => {
     return localStorage.getItem('ccs-mono-motion') === 'calm';
   });
@@ -228,14 +229,31 @@ export function App() {
   }, [toast]);
 
   // Sync theme attribute & mobile browser theme-color
+  // Sync theme attributes & mobile browser theme-color (supports time-based Auto mode)
+  const resolvedTheme = useMemo(
+    () => resolveTheme(theme),
+    [theme, themeTick] // eslint-disable-line react-hooks/exhaustive-deps
+  );
+
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme);
+    if (theme !== 'auto') return;
+    const id = window.setInterval(() => setThemeTick((n) => n + 1), 60_000);
+    return () => window.clearInterval(id);
+  }, [theme]);
+
+  const handleToggleTheme = useCallback(() => {
+    setTheme(resolvedTheme.polarity === 'light' ? 'dark' : 'light');
+  }, [resolvedTheme.polarity]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', resolvedTheme.polarity);
+    document.documentElement.setAttribute('data-palette', resolvedTheme.resolved);
     localStorage.setItem('ccs-mono-theme', theme);
     const metaTheme = document.getElementById('meta-theme-color');
     const metaApple = document.getElementById('meta-apple-status');
-    if (metaTheme) metaTheme.setAttribute('content', theme === 'dark' ? '#050506' : '#ffffff');
-    if (metaApple) metaApple.setAttribute('content', theme === 'dark' ? 'black-translucent' : 'default');
-  }, [theme]);
+    if (metaTheme) metaTheme.setAttribute('content', resolvedTheme.metaColor);
+    if (metaApple) metaApple.setAttribute('content', resolvedTheme.polarity === 'dark' ? 'black-translucent' : 'default');
+  }, [theme, resolvedTheme]);
 
   useEffect(() => {
     localStorage.setItem('ccs-mono-motion', reducedMotion ? 'calm' : 'dynamic');
@@ -873,8 +891,8 @@ export function App() {
             </div>
           ) : !portal ? (
             <LoginScreen
-              theme={theme}
-              onToggleTheme={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
+              theme={resolvedTheme.polarity}
+              onToggleTheme={handleToggleTheme}
               onLogin={handleLogin}
             />
           ) : (
@@ -1030,20 +1048,20 @@ export function App() {
                     <motion.button
                       type="button"
                       whileTap={{ scale: 0.9 }}
-                      onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
+                      onClick={handleToggleTheme}
                       className="icon-btn"
                       aria-label="テーマ切替"
                     >
                       <AnimatePresence mode="wait" initial={false}>
                         <motion.span
-                          key={theme}
+                          key={resolvedTheme.polarity}
                           initial={{ rotate: -65, opacity: 0, scale: 0.6 }}
                           animate={{ rotate: 0, opacity: 1, scale: 1 }}
                           exit={{ rotate: 65, opacity: 0, scale: 0.6 }}
                           transition={{ duration: 0.2 }}
                           style={{ display: 'grid', placeItems: 'center' }}
                         >
-                          {theme === 'light' ? <Moon size={15} /> : <Sun size={15} />}
+                          {resolvedTheme.polarity === 'light' ? <Moon size={15} /> : <Sun size={15} />}
                         </motion.span>
                       </AnimatePresence>
                     </motion.button>
@@ -1223,11 +1241,13 @@ export function App() {
                           <SettingsView
                             portal={portal}
                             theme={theme}
+                            resolvedThemeLabel={resolvedTheme.label}
+                            autoPeriodLabel={resolvedTheme.periodLabel}
                             reducedMotion={reducedMotion}
                             isStandalone={isStandalone}
                             canNativeInstall={Boolean(deferredInstallPrompt)}
                             installPromptDismissed={installDismissedPermanent}
-                            onToggleTheme={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
+                            onSelectTheme={setTheme}
                             onToggleMotion={() => setReducedMotion((v) => !v)}
                             onOpenInstallGuide={() => setInstallSheetOpen(true)}
                             onToggleInstallPromptAuto={handleToggleInstallPromptAuto}

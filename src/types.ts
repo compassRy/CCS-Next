@@ -1,4 +1,5 @@
-export type ThemeMode = 'light' | 'dark';
+export type ResolvedThemeId = 'light' | 'paper' | 'sage' | 'dark' | 'dusk' | 'navy';
+export type ThemeMode = 'auto' | ResolvedThemeId;
 export type AppTab = 'home' | 'timetable' | 'messages' | 'notices' | 'portal' | 'settings';
 export type DayKey = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
 export type MessageFolder = 'all' | 'jugyou' | 'hitudoku' | 'soudan' | 'reply';
