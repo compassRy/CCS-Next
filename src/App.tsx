@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import {
   Bell,
@@ -19,19 +19,40 @@ import { parseSavedTheme, resolveTheme } from './utils/theme';
 import { PERIOD_TIMES } from './data/scheduleMeta';
 import { LoginScreen } from './components/LoginScreen';
 import { HomeView } from './components/HomeView';
-import { TimetableView } from './components/TimetableView';
-import { CoursePageView } from './components/CoursePageView';
-import { MessagesView } from './components/MessagesView';
-import { NoticesView } from './components/NoticesView';
-import { PortalView } from './components/PortalView';
-import { SettingsView } from './components/SettingsView';
-import { InstallAppSheet } from './components/InstallAppSheet';
-import { FeedbackSheet } from './components/FeedbackSheet';
-import { MessageDetailSheet } from './components/MessageDetailSheet';
-import {
-  LiveReaderSheet,
-  NoticeDetailSheet,
-} from './components/DetailSheets';
+
+const TimetableView = lazy(() =>
+  import('./components/TimetableView').then((m) => ({ default: m.TimetableView }))
+);
+const CoursePageView = lazy(() =>
+  import('./components/CoursePageView').then((m) => ({ default: m.CoursePageView }))
+);
+const MessagesView = lazy(() =>
+  import('./components/MessagesView').then((m) => ({ default: m.MessagesView }))
+);
+const NoticesView = lazy(() =>
+  import('./components/NoticesView').then((m) => ({ default: m.NoticesView }))
+);
+const PortalView = lazy(() =>
+  import('./components/PortalView').then((m) => ({ default: m.PortalView }))
+);
+const SettingsView = lazy(() =>
+  import('./components/SettingsView').then((m) => ({ default: m.SettingsView }))
+);
+const InstallAppSheet = lazy(() =>
+  import('./components/InstallAppSheet').then((m) => ({ default: m.InstallAppSheet }))
+);
+const FeedbackSheet = lazy(() =>
+  import('./components/FeedbackSheet').then((m) => ({ default: m.FeedbackSheet }))
+);
+const MessageDetailSheet = lazy(() =>
+  import('./components/MessageDetailSheet').then((m) => ({ default: m.MessageDetailSheet }))
+);
+const LiveReaderSheet = lazy(() =>
+  import('./components/DetailSheets').then((m) => ({ default: m.LiveReaderSheet }))
+);
+const NoticeDetailSheet = lazy(() =>
+  import('./components/DetailSheets').then((m) => ({ default: m.NoticeDetailSheet }))
+);
 import type {
   AppTab,
   CalendarEventItem,
@@ -57,6 +78,35 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 const INSTALL_DISMISSED_KEY = 'vibe-ccs-install-dismissed';
+const PORTAL_CACHE_KEY = 'vibe-ccs-portal-cache';
+
+function loadCachedPortal(): PortalPayload | null {
+  try {
+    const raw = localStorage.getItem(PORTAL_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object') return null;
+    return normalizeLivePayload(parsed);
+  } catch {
+    return null;
+  }
+}
+
+function saveCachedPortal(portal: PortalPayload) {
+  try {
+    localStorage.setItem(PORTAL_CACHE_KEY, JSON.stringify(portal));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function clearCachedPortal() {
+  try {
+    localStorage.removeItem(PORTAL_CACHE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 function checkStandaloneMode(): boolean {
   if (typeof window === 'undefined') return false;
@@ -115,8 +165,8 @@ export function App() {
     return localStorage.getItem('ccs-mono-motion') === 'calm';
   });
 
-  const [portal, setPortal] = useState<PortalPayload | null>(null);
-  const [checkingSession, setCheckingSession] = useState(true);
+  const [portal, setPortal] = useState<PortalPayload | null>(() => loadCachedPortal());
+  const [checkingSession, setCheckingSession] = useState<boolean>(() => loadCachedPortal() === null);
   const [activeTab, setActiveTab] = useState<AppTab>('home');
   const [refreshing, setRefreshing] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -259,25 +309,27 @@ export function App() {
     localStorage.setItem('ccs-mono-motion', reducedMotion ? 'calm' : 'dynamic');
   }, [reducedMotion]);
 
-  // Check if a live CCS2 server session already exists
+  // Revalidate live CCS session in a single round-trip (Stale-While-Revalidate)
   useEffect(() => {
     let active = true;
     (async () => {
       try {
-        const res = await fetch('/api/session');
-        if (!res.ok) return;
-        const data = await res.json();
-        if (active && data.authenticated) {
-          const homeRes = await fetch('/api/portal/home');
-          if (homeRes.ok) {
-            const homeData = await homeRes.json();
-            if (active && homeData.portal) {
-              setPortal(normalizeLivePayload(homeData.portal));
-            }
+        const homeRes = await fetch('/api/portal/home');
+        if (homeRes.status === 401) {
+          clearCachedPortal();
+          if (active) setPortal(null);
+          return;
+        }
+        if (homeRes.ok) {
+          const homeData = await homeRes.json();
+          if (active && homeData.portal) {
+            const normalized = normalizeLivePayload(homeData.portal);
+            setPortal(normalized);
+            saveCachedPortal(normalized);
           }
         }
       } catch {
-        // Offline or static preview — stay on login screen
+        // Offline or cold start — keep cached portal visible if present
       } finally {
         if (active) setCheckingSession(false);
       }
@@ -488,13 +540,16 @@ export function App() {
     setMessagesCache({});
     setMessageFolder('all');
     setMessagePage(1);
-    setPortal(normalizeLivePayload(data.portal));
+    const normalized = normalizeLivePayload(data.portal);
+    setPortal(normalized);
+    saveCachedPortal(normalized);
     setActiveTab('home');
     showToast('CCSに接続しました');
   };
 
   const handleLogout = async () => {
     await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+    clearCachedPortal();
     setPortal(null);
     setActiveCourse(null);
     setCourseDetailCache({});
@@ -514,12 +569,14 @@ export function App() {
     if (!portal || refreshing) return;
     setRefreshing(true);
     try {
-      const res = await fetch('/api/portal/home');
+      const res = await fetch('/api/portal/home?force=1');
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         throw new Error(data.error || '更新に失敗しました');
       }
-      setPortal(normalizeLivePayload(data.portal));
+      const normalized = normalizeLivePayload(data.portal);
+      setPortal(normalized);
+      saveCachedPortal(normalized);
       setCourseDetailCache({});
       setCalendarCache({});
       void loadCalendar(calendarYm, { force: true, silent: true });
@@ -1071,7 +1128,8 @@ export function App() {
                 {/* Main View Area */}
                 <main className="app-content">
                   <div className="app-content-inner">
-                    <AnimatePresence mode="wait">
+                    <Suspense fallback={null}>
+                      <AnimatePresence mode="wait">
                       {activeCourse ? (
                         <CoursePageView
                           key={`course-${activeCourse.id}`}
@@ -1258,6 +1316,7 @@ export function App() {
                         </motion.div>
                       )}
                     </AnimatePresence>
+                    </Suspense>
                   </div>
                 </main>
 
@@ -1301,62 +1360,74 @@ export function App() {
               </div>
 
               {/* Detail Bottom Sheets / Modals */}
-              <NoticeDetailSheet
-                notice={selectedNotice}
-                onClose={() => setSelectedNotice(null)}
-                onOpenLive={handleOpenLiveLink}
-              />
+              <Suspense fallback={null}>
+              {selectedNotice && (
+                <NoticeDetailSheet
+                  notice={selectedNotice}
+                  onClose={() => setSelectedNotice(null)}
+                  onOpenLive={handleOpenLiveLink}
+                />
+              )}
 
-              <MessageDetailSheet
-                open={messageDetailOpen}
-                loading={messageDetailLoading}
-                detail={messageDetail}
-                preview={selectedMessagePreview}
-                error={messageDetailError}
-                isLive={portal.mode === 'live'}
-                onClose={() => setMessageDetailOpen(false)}
-                onRetry={() => {
-                  if (selectedMessagePreview?.url) {
-                    void fetchMessageDetailByUrl(
-                      selectedMessagePreview.url,
-                      selectedMessagePreview,
-                      true
-                    );
-                  }
-                }}
-                onNotify={showToast}
-                onOpenLiveLink={handleOpenLiveLink}
-              />
+              {messageDetailOpen && (
+                <MessageDetailSheet
+                  open={messageDetailOpen}
+                  loading={messageDetailLoading}
+                  detail={messageDetail}
+                  preview={selectedMessagePreview}
+                  error={messageDetailError}
+                  isLive={portal.mode === 'live'}
+                  onClose={() => setMessageDetailOpen(false)}
+                  onRetry={() => {
+                    if (selectedMessagePreview?.url) {
+                      void fetchMessageDetailByUrl(
+                        selectedMessagePreview.url,
+                        selectedMessagePreview,
+                        true
+                      );
+                    }
+                  }}
+                  onNotify={showToast}
+                  onOpenLiveLink={handleOpenLiveLink}
+                />
+              )}
 
-              <LiveReaderSheet
-                open={readerOpen}
-                loading={readerLoading}
-                document={currentReaderDoc}
-                canGoBack={readerHistory.length > 1}
-                onBack={() => setReaderHistory((prev) => prev.slice(0, -1))}
-                onClose={() => {
-                  setReaderOpen(false);
-                  setReaderHistory([]);
-                }}
-                onNavigate={handleOpenLiveLink}
-              />
+              {readerOpen && (
+                <LiveReaderSheet
+                  open={readerOpen}
+                  loading={readerLoading}
+                  document={currentReaderDoc}
+                  canGoBack={readerHistory.length > 1}
+                  onBack={() => setReaderHistory((prev) => prev.slice(0, -1))}
+                  onClose={() => {
+                    setReaderOpen(false);
+                    setReaderHistory([]);
+                  }}
+                  onNavigate={handleOpenLiveLink}
+                />
+              )}
 
-              <FeedbackSheet
-                open={feedbackOpen}
-                onClose={() => setFeedbackOpen(false)}
-                currentTab={activeTab}
-                onSubmitted={showToast}
-              />
+              {feedbackOpen && (
+                <FeedbackSheet
+                  open={feedbackOpen}
+                  onClose={() => setFeedbackOpen(false)}
+                  currentTab={activeTab}
+                  onSubmitted={showToast}
+                />
+              )}
 
-              <InstallAppSheet
-                open={installSheetOpen}
-                isStandalone={isStandalone}
-                hasNativePrompt={Boolean(deferredInstallPrompt)}
-                installing={installingApp}
-                defaultDontShowAgain={installDismissedPermanent}
-                onTriggerNativeInstall={handleTriggerNativeInstall}
-                onDismiss={handleDismissInstallSheet}
-              />
+              {installSheetOpen && (
+                <InstallAppSheet
+                  open={installSheetOpen}
+                  isStandalone={isStandalone}
+                  hasNativePrompt={Boolean(deferredInstallPrompt)}
+                  installing={installingApp}
+                  defaultDontShowAgain={installDismissedPermanent}
+                  onTriggerNativeInstall={handleTriggerNativeInstall}
+                  onDismiss={handleDismissInstallSheet}
+                />
+              )}
+              </Suspense>
             </>
           )}
         </div>

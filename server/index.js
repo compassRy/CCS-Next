@@ -173,7 +173,8 @@ app.get('/api/portal/home', async (req, res) => {
     return res.status(401).json({ error: '未ログイン状態です。' });
   }
   try {
-    const portal = await found.client.fetchPortalHome();
+    const force = req.query.force === '1' || req.query.force === 'true';
+    const portal = await found.client.fetchPortalHome({ force });
     return res.json({ ok: true, portal });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'ポータル情報の取得に失敗しました。';

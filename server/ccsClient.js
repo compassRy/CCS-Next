@@ -13,6 +13,7 @@ export const CCS_NEW_INQUIRY_URL = `${CCS_ORIGIN}/CCS2/WebSite/Portal/Top/TP1012
 export const CCS_CALENDAR_URL = `${CCS_ORIGIN}/CCS2/WebSite/Portal/Top/TP19001.aspx`;
 const FETCH_TIMEOUT_MS = 20_000;
 const MAX_DOWNLOAD_BYTES = 25 * 1024 * 1024;
+const PORTAL_CACHE_TTL_MS = 90_000;
 
 const NGU_PERIOD_TIMES = {
   1: { start: '09:00', end: '10:30' },
@@ -94,6 +95,8 @@ export class CcsSessionClient {
     this.lastSnapshots = [];
     this.lastParseSummary = null;
     this.calendarState = null;
+    this.lastPortalCache = null;
+    this.timetableUrl = null;
   }
 
   touch() {
@@ -339,27 +342,53 @@ export class CcsSessionClient {
     if (parsed.profile.name && parsed.profile.name !== loginId) {
       this.userName = parsed.profile.name;
     }
+    this.lastPortalCache = { portal: parsed, fetchedAt: Date.now() };
     return parsed;
   }
 
-  async fetchPortalHome() {
+  async fetchPortalHome({ force = false } = {}) {
     if (!this.authenticated) {
       throw new Error('ログインセッションがありません。');
     }
+    if (
+      !force &&
+      this.lastPortalCache &&
+      Date.now() - this.lastPortalCache.fetchedAt < PORTAL_CACHE_TTL_MS
+    ) {
+      return this.lastPortalCache.portal;
+    }
+
     const target = this.homeUrl || this.lastUrl || CCS_LOGIN_URL;
-    const result = await this.fetchWithRedirects(target, { method: 'GET' });
+    const knownTimetableUrl = this.timetableUrl && this.timetableUrl !== target ? this.timetableUrl : null;
+
+    // Fetch the portal top page and (when already known) the timetable page concurrently.
+    const [result, timetableRes] = await Promise.all([
+      this.fetchWithRedirects(target, { method: 'GET' }),
+      knownTimetableUrl
+        ? this.fetchSubresource(knownTimetableUrl, { method: 'GET', referer: target }).catch(() => null)
+        : Promise.resolve(null),
+    ]);
+
     if (/LOGINCCS\.aspx/i.test(result.url) && result.html.includes('ctlLoginPassword')) {
       this.authenticated = false;
       throw new Error('CCSのセッションが期限切れになりました。再度ログインしてください。');
     }
-    const parsed = await this.buildEnrichedPortal(result.html, result.url);
+
+    const prefetched =
+      timetableRes &&
+      !(/LOGINCCS\.aspx/i.test(timetableRes.url) && timetableRes.html.includes('ctlLoginPassword'))
+        ? { url: timetableRes.url, html: timetableRes.html }
+        : null;
+
+    const parsed = await this.buildEnrichedPortal(result.html, result.url, prefetched);
     if (parsed.profile.name && parsed.profile.name !== this.userId) {
       this.userName = parsed.profile.name;
     }
+    this.lastPortalCache = { portal: parsed, fetchedAt: Date.now() };
     return parsed;
   }
 
-  async buildEnrichedPortal(html, pageUrl) {
+  async buildEnrichedPortal(html, pageUrl, prefetchedTimetable = null) {
     const visited = new Set([pageUrl]);
     const snapshots = [];
     const linkContextMap = new Map();
@@ -382,6 +411,29 @@ export class CcsSessionClient {
       const addedLinks = mergePortalPayloads(merged, frameParsed, `frame-${snapshots.length}`);
       for (const link of addedLinks) {
         linkContextMap.set(link.id, { pageUrl: frame.url, formState: frame.formState });
+      }
+    }
+
+    if (merged.courses.length === 0 && prefetchedTimetable) {
+      visited.add(prefetchedTimetable.url);
+      try {
+        recordSnapshot('timetable_candidate', prefetchedTimetable.url, prefetchedTimetable.html);
+        const prefParsed = parsePortalPage(prefetchedTimetable.html, prefetchedTimetable.url, this.userId);
+        mergeTimetableDataIntoPortal(merged, prefParsed);
+        if (merged.courses.length === 0) {
+          const prefFrames = await this.fetchEmbeddedFrames(
+            prefetchedTimetable.html,
+            prefetchedTimetable.url,
+            visited
+          );
+          for (const subFrame of prefFrames) {
+            recordSnapshot('timetable_frame', subFrame.url, subFrame.html);
+            const subParsed = parsePortalPage(subFrame.html, subFrame.url, this.userId);
+            mergeTimetableDataIntoPortal(merged, subParsed);
+          }
+        }
+      } catch {
+        // fall through to candidate discovery
       }
     }
 
@@ -427,7 +479,10 @@ export class CcsSessionClient {
             }
           }
 
-          if (merged.courses.length > 0) break;
+          if (merged.courses.length > 0) {
+            if (cand.url && !cand.postback) this.timetableUrl = cand.url;
+            break;
+          }
         } catch {
           // Continue to next candidate on transient subpage error
         }
