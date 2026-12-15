@@ -210,6 +210,35 @@ export interface MinutePaperFormData {
   errorMessage?: string | null;
 }
 
+export interface CcsFolderTreeItem {
+  label: string;
+  url: string;
+  active: boolean;
+  kind: 'ccs' | 'manabi';
+}
+
+export interface CcsFolderItem {
+  id: string;
+  kind: 'folder' | 'file' | 'link';
+  name: string;
+  size?: string;
+  updatedAt?: string;
+  url: string;
+  downloadUrl?: string | null;
+}
+
+export interface CcsFolderData {
+  url: string;
+  capacityText: string;
+  capacityPercent: number;
+  trees: CcsFolderTreeItem[];
+  breadcrumbs: { label: string; url: string | null }[];
+  addFileUrl: string | null;
+  addFolderUrl: string | null;
+  addLinkUrl: string | null;
+  items: CcsFolderItem[];
+}
+
 export interface NoticeItem {
   id: string;
   title: string;

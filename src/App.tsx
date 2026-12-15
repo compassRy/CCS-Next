@@ -67,10 +67,14 @@ const UpdatesOverlaySheet = lazy(() =>
 const MinutePaperSheet = lazy(() =>
   import('./components/MinutePaperSheet').then((m) => ({ default: m.MinutePaperSheet }))
 );
+const CcsFolderSheet = lazy(() =>
+  import('./components/CcsFolderSheet').then((m) => ({ default: m.CcsFolderSheet }))
+);
 import type {
   AppTab,
   CalendarEventItem,
   CalendarMonthData,
+  CcsFolderData,
   CcsMessageDetail,
   CcsMessageItem,
   CcsMessageListData,
@@ -215,6 +219,10 @@ export function App() {
   const [minutePaperLoading, setMinutePaperLoading] = useState(false);
   const [minutePaperForm, setMinutePaperForm] = useState<MinutePaperFormData | null>(null);
   const [minutePaperError, setMinutePaperError] = useState<string | null>(null);
+  const [ccsFolderOpen, setCcsFolderOpen] = useState(false);
+  const [ccsFolderLoading, setCcsFolderLoading] = useState(false);
+  const [ccsFolderData, setCcsFolderData] = useState<CcsFolderData | null>(null);
+  const [ccsFolderError, setCcsFolderError] = useState<string | null>(null);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [updatesOverlayOpen, setUpdatesOverlayOpen] = useState(false);
   const [unseenUpdates, setUnseenUpdates] = useState<{
@@ -807,11 +815,37 @@ export function App() {
     }
   };
 
+  const openCcsFolder = async (targetUrl?: string | null) => {
+    setCcsFolderOpen(true);
+    setCcsFolderLoading(true);
+    setCcsFolderError(null);
+    try {
+      const qs = targetUrl ? `?url=${encodeURIComponent(targetUrl)}` : '';
+      const res = await fetch(`/api/folder${qs}`, { credentials: 'same-origin' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok || !data.folder) {
+        throw new Error(data.error || 'CCSフォルダの読み込みに失敗しました。');
+      }
+      setCcsFolderData(data.folder as CcsFolderData);
+    } catch (err) {
+      setCcsFolderError(
+        err instanceof Error ? err.message : 'CCSフォルダの読み込みに失敗しました。'
+      );
+    } finally {
+      setCcsFolderLoading(false);
+    }
+  };
+
   const handleOpenLiveLink = async (
     url?: string | null,
     postback?: PostbackAction | null
   ) => {
     if (!portal) return;
+    if (!postback && url && /TP15001\.aspx/i.test(url)) {
+      setReaderOpen(false);
+      void openCcsFolder(url);
+      return;
+    }
     if (!postback && url && isMinutePaperUrl(url)) {
       setReaderOpen(false);
       void openMinutePaper(url);
@@ -1545,6 +1579,22 @@ export function App() {
                     if (updatedForm) setMinutePaperForm(updatedForm);
                     showToast('ミニッツペーパーを送信しました');
                     void handleRefresh();
+                  }}
+                />
+              )}
+
+              {ccsFolderOpen && (
+                <CcsFolderSheet
+                  open={ccsFolderOpen}
+                  loading={ccsFolderLoading}
+                  folder={ccsFolderData}
+                  error={ccsFolderError}
+                  onClose={() => setCcsFolderOpen(false)}
+                  onNavigate={(url) => void openCcsFolder(url)}
+                  onRefresh={() => void openCcsFolder(ccsFolderData?.url)}
+                  onUpdated={(updated, msg) => {
+                    setCcsFolderData(updated);
+                    showToast(msg);
                   }}
                 />
               )}

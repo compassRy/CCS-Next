@@ -5,6 +5,7 @@ import {
   applyAlertsToCourses,
   extractCoursesFromHtml,
   parseCalendarPage,
+  parseCcsFolderPage,
   parseCourseDetailPage,
   parseMessageDetailPage,
   parseMessagesListPage,
@@ -1221,4 +1222,48 @@ test('parsePortalPage excludes student bulletin and ranking tabs from official B
   const parsed = parsePortalPage(html, 'https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Top/TP01001.aspx');
   assert.equal(parsed.notices.length, 1);
   assert.equal(parsed.notices[0].title, '定期試験時間割掲示');
+});
+
+test('parseCcsFolderPage extracts capacity, trees, breadcrumbs, edit links, and items', () => {
+  const html = `
+    <div id="ctl00_ContentMain_ctlFolderCapacity_ctlPanel">
+      <p>現在100.00MBのうち1.20MB(1.2%)を使用しています。</p>
+      <div class="gauge_box"><span class="value">1.2%</span></div>
+    </div>
+    <div id="ctl00_ContentMain_ctlFolderTree_ctlPanel">
+      <ul>
+        <li class="dir ccs_folder current"><a href="TP15001.aspx?ccsfl_kb=1">CCSフォルダ</a></li>
+        <li class="dir manabi_folder"><a href="TP15001.aspx?ccsfl_kb=5">30G0138_学生</a></li>
+      </ul>
+    </div>
+    <div id="ctl00_ContentMain_ctlBreadcrumb_ctlPanel">
+      <ul><li><a href="TP15001.aspx">フォルダ一覧</a></li><li><span class="current">CCSフォルダ</span></li></ul>
+    </div>
+    <div id="ctl00_ContentMain_ctlEditNavigation">
+      <a href="TP15012.aspx?mode=add&amp;ccsfl_kb=1">ファイルを追加</a>
+      <a href="TP15011.aspx?mode=add&amp;ccsfl_kb=1">フォルダを作成</a>
+      <a href="TP15013.aspx?mode=add&amp;ccsfl_kb=1">リンクURLを作成</a>
+    </div>
+    <div id="file_list">
+      <table>
+        <tr>
+          <td><a href="https://ccs2.ngu.ac.jp/CCS2/WebSite/Storage/?key=abc&amp;download=1">report.pdf</a></td>
+          <td>120KB</td>
+          <td>2026/12/15 14:00</td>
+        </tr>
+      </table>
+    </div>
+  `;
+  const parsed = parseCcsFolderPage(html, 'https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Top/TP15001.aspx');
+  assert.equal(parsed.capacityPercent, 1.2);
+  assert.equal(parsed.trees.length, 2);
+  assert.equal(parsed.trees[0].active, true);
+  assert.equal(parsed.trees[1].kind, 'manabi');
+  assert.ok(parsed.addFileUrl?.includes('TP15012.aspx'));
+  assert.ok(parsed.addFolderUrl?.includes('TP15011.aspx'));
+  assert.ok(parsed.addLinkUrl?.includes('TP15013.aspx'));
+  assert.equal(parsed.items.length, 1);
+  assert.equal(parsed.items[0].kind, 'file');
+  assert.equal(parsed.items[0].name, 'report.pdf');
+  assert.equal(parsed.items[0].size, '120KB');
 });

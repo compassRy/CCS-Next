@@ -375,6 +375,105 @@ app.post('/api/minutepaper/submit', async (req, res) => {
   }
 });
 
+// CCS Folder (TP15001.aspx) listing & operations
+app.get('/api/folder', async (req, res) => {
+  const found = getSession(req);
+  if (!found || !found.client.authenticated) {
+    return res.status(401).json({ error: '未ログイン状態です。' });
+  }
+  const url = typeof req.query.url === 'string' && req.query.url.trim()
+    ? req.query.url.trim()
+    : undefined;
+  try {
+    const folder = await found.client.fetchCcsFolder(url);
+    return res.json({ ok: true, folder });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'CCSフォルダの取得に失敗しました。';
+    if (!found.client.authenticated) {
+      sessions.delete(found.sid);
+      clearSessionCookie(req, res);
+      return res.status(401).json({ error: message });
+    }
+    return res.status(502).json({ error: message });
+  }
+});
+
+app.post('/api/folder/upload', express.json({ limit: '35mb' }), async (req, res) => {
+  const found = getSession(req);
+  if (!found || !found.client.authenticated) {
+    return res.status(401).json({ error: '未ログイン状態です。' });
+  }
+  const { addFileUrl, folderUrl, fileName, mimeType, dataBase64, displayName, explanation } = req.body || {};
+  if (!addFileUrl || !dataBase64 || typeof dataBase64 !== 'string') {
+    return res.status(400).json({ error: 'ファイルデータが不足しています。' });
+  }
+  try {
+    const buffer = Buffer.from(dataBase64, 'base64');
+    const folder = await found.client.uploadCcsFolderFile(
+      addFileUrl,
+      { fileName, mimeType, buffer, displayName, explanation },
+      folderUrl
+    );
+    return res.json({ ok: true, folder });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'ファイルの登録に失敗しました。';
+    if (!found.client.authenticated) {
+      sessions.delete(found.sid);
+      clearSessionCookie(req, res);
+      return res.status(401).json({ error: message });
+    }
+    return res.status(400).json({ error: message });
+  }
+});
+
+app.post('/api/folder/mkdir', async (req, res) => {
+  const found = getSession(req);
+  if (!found || !found.client.authenticated) {
+    return res.status(401).json({ error: '未ログイン状態です。' });
+  }
+  const { addFolderUrl, folderUrl, name, explanation } = req.body || {};
+  try {
+    const folder = await found.client.createCcsFolderDir(
+      addFolderUrl,
+      { name, explanation },
+      folderUrl
+    );
+    return res.json({ ok: true, folder });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'フォルダの作成に失敗しました。';
+    if (!found.client.authenticated) {
+      sessions.delete(found.sid);
+      clearSessionCookie(req, res);
+      return res.status(401).json({ error: message });
+    }
+    return res.status(400).json({ error: message });
+  }
+});
+
+app.post('/api/folder/link', async (req, res) => {
+  const found = getSession(req);
+  if (!found || !found.client.authenticated) {
+    return res.status(401).json({ error: '未ログイン状態です。' });
+  }
+  const { addLinkUrl, folderUrl, url, name, explanation } = req.body || {};
+  try {
+    const folder = await found.client.createCcsFolderLink(
+      addLinkUrl,
+      { url, name, explanation },
+      folderUrl
+    );
+    return res.json({ ok: true, folder });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'リンクURLの登録に失敗しました。';
+    if (!found.client.authenticated) {
+      sessions.delete(found.sid);
+      clearSessionCookie(req, res);
+      return res.status(401).json({ error: message });
+    }
+    return res.status(400).json({ error: message });
+  }
+});
+
 // Fetch clean structured CCS course page detail (JP03001.aspx)
 app.get('/api/courses/detail', async (req, res) => {
   const found = getSession(req);
