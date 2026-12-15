@@ -155,6 +155,61 @@ export interface NoticeDetailData {
   links: { label: string; url: string }[];
 }
 
+export type MinutePaperField =
+  | {
+      kind: 'textarea';
+      name: string;
+      id?: string;
+      label: string;
+      value: string;
+      maxLength?: number;
+    }
+  | {
+      kind: 'text';
+      name: string;
+      id?: string;
+      label: string;
+      value: string;
+    }
+  | {
+      kind: 'radio';
+      name: string;
+      label: string;
+      value: string;
+      options: { value: string; label: string; checked?: boolean }[];
+    }
+  | {
+      kind: 'checkbox';
+      name: string;
+      id?: string;
+      value: string;
+      label: string;
+      checked: boolean;
+    }
+  | {
+      kind: 'select';
+      name: string;
+      label: string;
+      value: string;
+      options: { value: string; label: string }[];
+    };
+
+export interface MinutePaperFormData {
+  url: string;
+  typeLabel: string;
+  title: string;
+  description: string;
+  startDate: string;
+  dueDate: string;
+  author: string;
+  answerWay: string;
+  statusText: string;
+  alreadyAnswered: boolean;
+  fields: MinutePaperField[];
+  canSubmit: boolean;
+  errorMessage?: string | null;
+}
+
 export interface NoticeItem {
   id: string;
   title: string;

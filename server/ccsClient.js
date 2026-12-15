@@ -96,6 +96,7 @@ export class CcsSessionClient {
     this.lastParseSummary = null;
     this.calendarState = null;
     this.lastPortalCache = null;
+    this.minutePaperStates = new Map();
     this.timetableUrl = null;
   }
 
@@ -628,6 +629,133 @@ export class CcsSessionClient {
     }
     this.touch();
     return parseNoticeDetailPage(result.html, result.url);
+  }
+
+  async fetchMinutePaper(targetUrl) {
+    if (!this.authenticated) {
+      throw new Error('ログインセッションがありません。');
+    }
+    const resolved = resolveAllowedCcsUrl(targetUrl, this.homeUrl || this.lastUrl || CCS_LOGIN_URL);
+    const result = await this.fetchSubresource(resolved, {
+      method: 'GET',
+      referer: this.homeUrl || this.lastUrl || CCS_LOGIN_URL,
+    });
+    if (/LOGINCCS\.aspx/i.test(result.url) && result.html.includes('ctlLoginPassword')) {
+      this.authenticated = false;
+      throw new Error('CCSのセッションが期限切れになりました。再度ログインしてください。');
+    }
+    this.touch();
+    const formState = extractFormState(result.html, result.url);
+    const parsed = parseMinutePaperPage(result.html, result.url);
+    this.minutePaperStates.set(resolved, {
+      url: result.url,
+      formState,
+      entryAction: parsed._entryAction || null,
+      fetchedAt: Date.now(),
+    });
+    const { _entryAction, ...publicData } = parsed;
+    return publicData;
+  }
+
+  async submitMinutePaper(targetUrl, answers = {}) {
+    if (!this.authenticated) {
+      throw new Error('ログインセッションがありません。');
+    }
+    const resolved = resolveAllowedCcsUrl(targetUrl, this.homeUrl || this.lastUrl || CCS_LOGIN_URL);
+    let state = this.minutePaperStates.get(resolved);
+    if (!state || Date.now() - state.fetchedAt > 10 * 60 * 1000) {
+      await this.fetchMinutePaper(resolved);
+      state = this.minutePaperStates.get(resolved);
+    }
+    if (!state || !state.formState || !state.entryAction) {
+      throw new Error('送信フォームの状態を取得できませんでした。画面を開き直してください。');
+    }
+
+    const buildPostParams = (formState, extraFields, action) => {
+      const params = new URLSearchParams();
+      for (const [k, v] of Object.entries(formState.hiddenFields || {})) {
+        params.set(k, v);
+      }
+      if (extraFields) {
+        for (const [name, val] of Object.entries(extraFields)) {
+          if (val === undefined || val === null) continue;
+          if (Array.isArray(val)) {
+            params.delete(name);
+            for (const item of val) {
+              params.append(name, String(item));
+            }
+          } else if (typeof val === 'boolean') {
+            if (val) params.set(name, 'on');
+            else params.delete(name);
+          } else {
+            params.set(name, String(val));
+          }
+        }
+      }
+      if (action?.postback) {
+        params.set('__EVENTTARGET', action.postback.eventTarget);
+        params.set('__EVENTARGUMENT', action.postback.eventArgument || '');
+      } else if (action?.submitName) {
+        params.set(action.submitName, action.submitValue || '確認画面へ');
+      }
+      return params;
+    };
+
+    // Step 1: Post answers to confirmation screen (ctlInputEntry)
+    const step1Params = buildPostParams(state.formState, answers, state.entryAction);
+    const step1Res = await this.fetchSubresource(state.formState.actionUrl, {
+      method: 'POST',
+      referer: state.url,
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: step1Params.toString(),
+    });
+    if (/LOGINCCS\.aspx/i.test(step1Res.url) && step1Res.html.includes('ctlLoginPassword')) {
+      this.authenticated = false;
+      throw new Error('CCSのセッションが期限切れになりました。再度ログインしてください。');
+    }
+
+    const $step1 = cheerio.load(step1Res.html);
+    const step1Err = extractMinutePaperError($step1);
+    if (step1Err) {
+      throw new Error(step1Err);
+    }
+
+    // Look for Step 2 confirm/submit button (e.g. ctlKakuninEntry / 登録 / 送信 / 回答)
+    const confirmAction = findMinutePaperConfirmAction($step1, step1Res.url);
+    let finalRes = step1Res;
+
+    if (confirmAction) {
+      const confirmFormState = extractFormState(step1Res.html, step1Res.url);
+      const step2Params = buildPostParams(confirmFormState, null, confirmAction);
+      finalRes = await this.fetchSubresource(confirmFormState.actionUrl, {
+        method: 'POST',
+        referer: step1Res.url,
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: step2Params.toString(),
+      });
+      if (/LOGINCCS\.aspx/i.test(finalRes.url) && finalRes.html.includes('ctlLoginPassword')) {
+        this.authenticated = false;
+        throw new Error('CCSのセッションが期限切れになりました。再度ログインしてください。');
+      }
+      const $final = cheerio.load(finalRes.html);
+      const step2Err = extractMinutePaperError($final);
+      if (step2Err) {
+        throw new Error(step2Err);
+      }
+    }
+
+    // Invalidate caches so portal ToDo / survey lists reflect submission
+    this.minutePaperStates.delete(resolved);
+    this.lastPortalCache = null;
+    this.touch();
+
+    const parsedFinal = parseMinutePaperPage(finalRes.html, finalRes.url);
+    const { _entryAction, ...publicData } = parsedFinal;
+    return {
+      ok: true,
+      message: '送信が完了しました。',
+      form: publicData,
+    };
   }
 
   async fetchCourseDetail(targetUrl) {
@@ -3327,5 +3455,229 @@ export function parseNoticeDetailPage(html, pageUrl = '') {
     body,
     attachments,
     links,
+  };
+}
+
+function extractMinutePaperError($) {
+  const errSelectors = [
+    '#ctl00_ContentMain_ctlLabelErr',
+    '#ctl00_ContentMain_ctlLabelError',
+    '#ctl00_ContentMain_ctlValidationSummary',
+    '.err_msg',
+    '.error_msg',
+  ];
+  for (const sel of errSelectors) {
+    const t = cleanText($(sel).text());
+    if (t) return t;
+  }
+  let cautionErr = '';
+  $('#ctl00_ContentMain_ctlInputArea .caution, #ctl00_ContentMain .caution').each((_, el) => {
+    if (cautionErr) return;
+    if ($(el).find('#ctl00_ContentMain_ctlAnswerStatus').length > 0) return;
+    const t = cleanText($(el).text());
+    if (t && !/未回答|回答済/.test(t) && /エラー|入力してください|選択してください|超えて|できません|必須|期限/.test(t)) {
+      cautionErr = t;
+    }
+  });
+  return cautionErr || null;
+}
+
+function findMinutePaperConfirmAction($, pageUrl) {
+  const preferredSelectors = [
+    '#ctl00_ContentMain_ctlKakuninEntry',
+    '#ctl00_ContentMain_ctlConfirmEntry',
+    '#ctl00_ContentMain_ctlBtnEntry',
+    '#ctl00_ContentMain_ctlEntry',
+    '#ctl00_ContentMain_ctlSubmit',
+  ];
+  for (const sel of preferredSelectors) {
+    const $el = $(sel).first();
+    if ($el.length === 0) continue;
+    const pb = parsePostbackCall($el.attr('onclick') || $el.attr('href') || '');
+    if (pb) return { postback: pb };
+    const name = $el.attr('name');
+    if (name) return { submitName: name, submitValue: $el.attr('value') || '登録' };
+  }
+
+  let found = null;
+  $('[id*="ContentMain"] a, [id*="ContentMain"] input[type="submit"], [id*="ContentMain"] button').each((_, el) => {
+    if (found) return;
+    const $el = $(el);
+    const id = $el.attr('id') || '';
+    if (/ctlInputEntry|Clear|Back|Cancel|Return/i.test(id)) return;
+    const text = cleanText($el.text() || $el.attr('value') || '');
+    if (!text || /戻る|キャンセル|修正|クリア/.test(text)) return;
+    if (/登録|送信|回答|確定|完了|提出/.test(text)) {
+      const pb = parsePostbackCall($el.attr('onclick') || $el.attr('href') || '');
+      if (pb) {
+        found = { postback: pb };
+      } else if ($el.attr('name')) {
+        found = { submitName: $el.attr('name'), submitValue: $el.attr('value') || text };
+      }
+    }
+  });
+  return found;
+}
+
+export function parseMinutePaperPage(html, pageUrl = '') {
+  const $ = cheerio.load(html);
+  const rawTypeTitle = cleanText($('#ctl00_ContentMain_ctlLabelMeisyouTitle').text());
+  const typeLabel = rawTypeTitle.replace(/名称$/, '').trim() || 'MinutePaper';
+  const title = cleanText($('#ctl00_ContentMain_ctlLabelMeisyo').text()) || typeLabel;
+  const $naiyo = $('#ctl00_ContentMain_ctlLabelNaiyo').first();
+  const rawDescription = $naiyo.length ? extractHtmlWithNewlines($, $naiyo) : '';
+  const description = rawDescription === '・' ? '' : rawDescription;
+  const startDate = cleanText($('#ctl00_ContentMain_ctlLabelStdate').text());
+  const dueDate = cleanText($('#ctl00_ContentMain_ctlLabelEddate').text());
+  const author = cleanText($('#ctl00_ContentMain_ctlLabelEditUser').text());
+  const answerWay = cleanText($('#ctl00_ContentMain_ctlLabelAnswerWay').text());
+  const statusText = cleanText($('#ctl00_ContentMain_ctlAnswerStatus').text());
+  const alreadyAnswered = /回答済|提出済/.test(statusText);
+
+  const $panel =
+    $('#ctl00_ContentMain_ctlPanelContents').length > 0
+      ? $('#ctl00_ContentMain_ctlPanelContents')
+      : $('#ctl00_ContentMain_ctlInputArea');
+
+  const fields = [];
+  const radioGroups = new Map();
+
+  // Detect maxLength hint (e.g. "※3000文字まで入力可能です。")
+  const panelText = cleanText($panel.text());
+  const maxLenMatch = panelText.match(/(\d+)\s*文字まで/);
+  const defaultMaxLen = maxLenMatch ? Number(maxLenMatch[1]) : 3000;
+
+  // Radios
+  $panel.find('input[type="radio"][name]').each((_, el) => {
+    const $el = $(el);
+    const name = $el.attr('name');
+    if (!name) return;
+    const id = $el.attr('id') || '';
+    const value = $el.attr('value') ?? '';
+    const checked = $el.is(':checked') || $el.attr('checked') !== undefined;
+    let optLabel = '';
+    if (id) {
+      optLabel = cleanText($panel.find(`label[for="${id}"]`).first().text());
+    }
+    if (!optLabel) {
+      optLabel = cleanText($el.parent('label').text() || $el.next('label, span').text() || value);
+    }
+    if (!radioGroups.has(name)) {
+      const group = { kind: 'radio', name, label: answerWay || '選択', value: '', options: [] };
+      radioGroups.set(name, group);
+      fields.push(group);
+    }
+    const group = radioGroups.get(name);
+    group.options.push({ value, label: optLabel, checked });
+    if (checked) group.value = value;
+  });
+
+  // Checkboxes
+  $panel.find('input[type="checkbox"][name]').each((_, el) => {
+    const $el = $(el);
+    const name = $el.attr('name');
+    if (!name) return;
+    const id = $el.attr('id') || '';
+    const value = $el.attr('value') ?? 'on';
+    const checked = $el.is(':checked') || $el.attr('checked') !== undefined;
+    let optLabel = '';
+    if (id) {
+      optLabel = cleanText($panel.find(`label[for="${id}"]`).first().text());
+    }
+    if (!optLabel) {
+      optLabel = cleanText($el.parent('label').text() || $el.next('label, span').text() || name);
+    }
+    fields.push({ kind: 'checkbox', name, id, value, label: optLabel, checked });
+  });
+
+  // Selects
+  $panel.find('select[name]').each((_, el) => {
+    const $el = $(el);
+    const name = $el.attr('name');
+    if (!name) return;
+    const options = [];
+    let selectedVal = '';
+    $el.find('option').each((__, opt) => {
+      const $opt = $(opt);
+      const val = $opt.attr('value') ?? cleanText($opt.text());
+      const lbl = cleanText($opt.text());
+      if ($opt.is(':selected') || $opt.attr('selected') !== undefined) {
+        selectedVal = val;
+      }
+      options.push({ value: val, label: lbl });
+    });
+    if (!selectedVal && options[0]) selectedVal = options[0].value;
+    fields.push({ kind: 'select', name, label: '選択', value: selectedVal, options });
+  });
+
+  // Text inputs (excluding submit_dummy)
+  $panel.find('input[type="text"][name]').each((_, el) => {
+    const $el = $(el);
+    const name = $el.attr('name');
+    if (!name || name === 'submit_dummy') return;
+    fields.push({
+      kind: 'text',
+      name,
+      id: $el.attr('id') || '',
+      label: 'その他・自由記入',
+      value: $el.attr('value') || '',
+    });
+  });
+
+  // Textareas
+  $panel.find('textarea[name]').each((_, el) => {
+    const $el = $(el);
+    const name = $el.attr('name');
+    if (!name) return;
+    const ml = Number($el.attr('maxlength')) || defaultMaxLen;
+    fields.push({
+      kind: 'textarea',
+      name,
+      id: $el.attr('id') || '',
+      label: '回答',
+      value: $el.text() || '',
+      maxLength: ml,
+    });
+  });
+
+  // Entry submit action
+  let entryAction = null;
+  const $entryBtn = $('#ctl00_ContentMain_ctlInputEntry').first();
+  if ($entryBtn.length > 0) {
+    const pb = parsePostbackCall($entryBtn.attr('onclick') || $entryBtn.attr('href') || '');
+    if (pb) entryAction = { postback: pb };
+    else if ($entryBtn.attr('name')) {
+      entryAction = { submitName: $entryBtn.attr('name'), submitValue: $entryBtn.attr('value') || '確認画面へ' };
+    }
+  } else {
+    $('[id*="ContentMain"] a, [id*="ContentMain"] input[type="submit"]').each((_, el) => {
+      if (entryAction) return;
+      const $el = $(el);
+      const text = cleanText($el.text() || $el.attr('value') || '');
+      if (/確認画面へ|回答する|送信|登録/.test(text)) {
+        const pb = parsePostbackCall($el.attr('onclick') || $el.attr('href') || '');
+        if (pb) entryAction = { postback: pb };
+        else if ($el.attr('name')) {
+          entryAction = { submitName: $el.attr('name'), submitValue: $el.attr('value') || text };
+        }
+      }
+    });
+  }
+
+  return {
+    url: pageUrl,
+    typeLabel,
+    title,
+    description,
+    startDate,
+    dueDate,
+    author,
+    answerWay,
+    statusText,
+    alreadyAnswered,
+    fields,
+    canSubmit: Boolean(entryAction && fields.length > 0),
+    errorMessage: extractMinutePaperError($),
+    _entryAction: entryAction,
   };
 }

@@ -324,6 +324,57 @@ app.get('/api/notices/detail', async (req, res) => {
   }
 });
 
+// Fetch clean structured MinutePaper / survey form (JP22002.aspx)
+app.get('/api/minutepaper', async (req, res) => {
+  const found = getSession(req);
+  if (!found || !found.client.authenticated) {
+    return res.status(401).json({ error: '未ログイン状態です。' });
+  }
+  const url = typeof req.query.url === 'string' ? req.query.url.trim() : '';
+  if (!url) {
+    return res.status(400).json({ error: 'URLパラメータが必要です。' });
+  }
+
+  try {
+    const form = await found.client.fetchMinutePaper(url);
+    return res.json({ ok: true, form });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'ミニッツペーパーの取得に失敗しました。';
+    if (!found.client.authenticated) {
+      sessions.delete(found.sid);
+      clearSessionCookie(req, res);
+      return res.status(401).json({ error: message });
+    }
+    return res.status(502).json({ error: message });
+  }
+});
+
+// Submit MinutePaper / survey answer (executes 2-step ASP.NET confirm + submit)
+app.post('/api/minutepaper/submit', async (req, res) => {
+  const found = getSession(req);
+  if (!found || !found.client.authenticated) {
+    return res.status(401).json({ error: '未ログイン状態です。' });
+  }
+  const url = typeof req.body?.url === 'string' ? req.body.url.trim() : '';
+  const answers = req.body?.answers && typeof req.body.answers === 'object' ? req.body.answers : {};
+  if (!url) {
+    return res.status(400).json({ error: 'URLが必要です。' });
+  }
+
+  try {
+    const result = await found.client.submitMinutePaper(url, answers);
+    return res.json(result);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'ミニッツペーパーの送信に失敗しました。';
+    if (!found.client.authenticated) {
+      sessions.delete(found.sid);
+      clearSessionCookie(req, res);
+      return res.status(401).json({ error: message });
+    }
+    return res.status(400).json({ error: message });
+  }
+});
+
 // Fetch clean structured CCS course page detail (JP03001.aspx)
 app.get('/api/courses/detail', async (req, res) => {
   const found = getSession(req);

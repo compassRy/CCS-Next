@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { DAY_META } from '../data/scheduleMeta';
+import { isMinutePaperUrl } from '../utils/ccsLinks';
 import type {
   CourseDetailData,
   CourseItem,
@@ -177,6 +178,27 @@ export function CoursePageView({
     );
 
     if (isLive && task.url) {
+      if (isMinutePaperUrl(task.url)) {
+        return (
+          <button
+            key={task.id}
+            type="button"
+            onClick={() => onOpenLiveLink(task.url, null)}
+            className="card card-interactive"
+            style={{
+              padding: '14px 16px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 8,
+              width: '100%',
+              textAlign: 'left',
+              borderColor: task.isOpen && task.isUnsubmitted ? 'var(--ink)' : undefined,
+            }}
+          >
+            {content}
+          </button>
+        );
+      }
       return (
         <a
           key={task.id}

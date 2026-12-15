@@ -13,7 +13,7 @@ import {
   Settings,
   Sun,
 } from 'lucide-react';
-import { isDirectCcsSubmissionUrl } from './utils/ccsLinks';
+import { isDirectCcsSubmissionUrl, isMinutePaperUrl } from './utils/ccsLinks';
 import { isRecentNotificationDate } from './utils/dates';
 import { parseSavedTheme, resolveTheme } from './utils/theme';
 import {
@@ -64,6 +64,9 @@ const NoticeDetailSheet = lazy(() =>
 const UpdatesOverlaySheet = lazy(() =>
   import('./components/UpdatesOverlaySheet').then((m) => ({ default: m.UpdatesOverlaySheet }))
 );
+const MinutePaperSheet = lazy(() =>
+  import('./components/MinutePaperSheet').then((m) => ({ default: m.MinutePaperSheet }))
+);
 import type {
   AppTab,
   CalendarEventItem,
@@ -77,6 +80,7 @@ import type {
   DayKey,
   MenuLinkItem,
   MessageFolder,
+  MinutePaperFormData,
   NoticeDetailData,
   NoticeItem,
   PortalPayload,
@@ -206,6 +210,11 @@ export function App() {
   const [readerOpen, setReaderOpen] = useState(false);
   const [readerLoading, setReaderLoading] = useState(false);
   const [readerHistory, setReaderHistory] = useState<CleanDocument[]>([]);
+  const [minutePaperOpen, setMinutePaperOpen] = useState(false);
+  const [minutePaperUrl, setMinutePaperUrl] = useState<string | null>(null);
+  const [minutePaperLoading, setMinutePaperLoading] = useState(false);
+  const [minutePaperForm, setMinutePaperForm] = useState<MinutePaperFormData | null>(null);
+  const [minutePaperError, setMinutePaperError] = useState<string | null>(null);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [updatesOverlayOpen, setUpdatesOverlayOpen] = useState(false);
   const [unseenUpdates, setUnseenUpdates] = useState<{
@@ -774,11 +783,40 @@ export function App() {
     }
   };
 
+  const openMinutePaper = async (targetUrl: string) => {
+    setMinutePaperUrl(targetUrl);
+    setMinutePaperOpen(true);
+    setMinutePaperLoading(true);
+    setMinutePaperError(null);
+    setMinutePaperForm(null);
+    try {
+      const res = await fetch(`/api/minutepaper?url=${encodeURIComponent(targetUrl)}`, {
+        credentials: 'same-origin',
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok || !data.form) {
+        throw new Error(data.error || 'ミニッツペーパーの読み込みに失敗しました。');
+      }
+      setMinutePaperForm(data.form as MinutePaperFormData);
+    } catch (err) {
+      setMinutePaperError(
+        err instanceof Error ? err.message : 'ミニッツペーパーの読み込みに失敗しました。'
+      );
+    } finally {
+      setMinutePaperLoading(false);
+    }
+  };
+
   const handleOpenLiveLink = async (
     url?: string | null,
     postback?: PostbackAction | null
   ) => {
     if (!portal) return;
+    if (!postback && url && isMinutePaperUrl(url)) {
+      setReaderOpen(false);
+      void openMinutePaper(url);
+      return;
+    }
     if (!postback && url && isDirectCcsSubmissionUrl(url)) {
       window.open(url, '_blank', 'noopener,noreferrer');
       return;
@@ -1489,6 +1527,25 @@ export function App() {
                   isLive={portal.mode === 'live'}
                   onClose={() => setSelectedNotice(null)}
                   onOpenLive={handleOpenLiveLink}
+                />
+              )}
+
+              {minutePaperOpen && (
+                <MinutePaperSheet
+                  open={minutePaperOpen}
+                  loading={minutePaperLoading}
+                  form={minutePaperForm}
+                  error={minutePaperError}
+                  url={minutePaperUrl}
+                  onClose={() => setMinutePaperOpen(false)}
+                  onRetry={() => {
+                    if (minutePaperUrl) void openMinutePaper(minutePaperUrl);
+                  }}
+                  onSubmitted={(updatedForm) => {
+                    if (updatedForm) setMinutePaperForm(updatedForm);
+                    showToast('ミニッツペーパーを送信しました');
+                    void handleRefresh();
+                  }}
                 />
               )}
 

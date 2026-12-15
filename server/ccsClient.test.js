@@ -8,6 +8,7 @@ import {
   parseCourseDetailPage,
   parseMessageDetailPage,
   parseMessagesListPage,
+  parseMinutePaperPage,
   parseNoticeDetailPage,
   parsePortalPage,
 } from './ccsClient.js';
@@ -1140,4 +1141,42 @@ test('parseNoticeDetailPage extracts TP11011 body, categories, multiple attachme
     url: 'https://ccs2.ngu.ac.jp/CCS2/WebSite/Storage/?key=bbb&download=1',
   });
   assert.deepEqual(parsed.links, [{ label: '予約サイト', url: 'https://example.org/reserve' }]);
+});
+
+test('parseMinutePaperPage extracts JP22002 metadata, textarea, radio options, and submit postback', () => {
+  const html = `
+    <div id="ctl00_ContentMain_ctlInputArea">
+      <table class="grid_list data_list vertical">
+        <tr><th><span id="ctl00_ContentMain_ctlLabelMeisyouTitle">MinutePaper名称</span></th><td><span id="ctl00_ContentMain_ctlLabelMeisyo">12/15課題</span></td></tr>
+        <tr><th>内容</th><td><span id="ctl00_ContentMain_ctlLabelNaiyo">今日の感想を書いてください。<br>200字以上推奨。</span></td></tr>
+        <tr><th>受付開始日</th><td><span id="ctl00_ContentMain_ctlLabelStdate">2026/12/15 10:49</span></td></tr>
+        <tr><th>提出期限</th><td><span id="ctl00_ContentMain_ctlLabelEddate">2026/12/15 13:00</span></td></tr>
+        <tr><th>登録者</th><td><span id="ctl00_ContentMain_ctlLabelEditUser">水野 晶夫</span></td></tr>
+        <tr><th>回答方式</th><td><span id="ctl00_ContentMain_ctlLabelAnswerWay">記述式</span></td></tr>
+        <tr><th>回答</th><td>
+          <span id="ctl00_ContentMain_ctlAnswerStatus">このMinutePaperは未回答です。</span>
+          <div id="ctl00_ContentMain_ctlPanelContents">
+            <textarea name="ctl00$ContentMain$ctlTextInput1" id="ctl00_ContentMain_ctlTextInput1"></textarea>
+            <span>※3000文字まで入力可能です。</span>
+          </div>
+        </td></tr>
+      </table>
+      <a id="ctl00_ContentMain_ctlInputEntry" href="javascript:__doPostBack('ctl00$ContentMain$ctlInputEntry','')">確認画面へ</a>
+    </div>
+  `;
+  const parsed = parseMinutePaperPage(
+    html,
+    'https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Jugyo/JP22002.aspx?jugyou_id=78680&eqkbn=1&eqseq=13'
+  );
+  assert.equal(parsed.typeLabel, 'MinutePaper');
+  assert.equal(parsed.title, '12/15課題');
+  assert.equal(parsed.description, '今日の感想を書いてください。\n200字以上推奨。');
+  assert.equal(parsed.dueDate, '2026/12/15 13:00');
+  assert.equal(parsed.author, '水野 晶夫');
+  assert.equal(parsed.alreadyAnswered, false);
+  assert.equal(parsed.canSubmit, true);
+  assert.equal(parsed.fields.length, 1);
+  assert.equal(parsed.fields[0].kind, 'textarea');
+  assert.equal(parsed.fields[0].name, 'ctl00$ContentMain$ctlTextInput1');
+  assert.equal(parsed.fields[0].maxLength, 3000);
 });
