@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { motion } from 'framer-motion';
 import {
   ChevronLeft,
   ChevronRight,
@@ -263,60 +263,48 @@ export function MessagesView({
           )}
 
           {/* Message List / Skeletons */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div>
             {loading && !data ? (
-              [0, 1, 2, 3].map((i) => (
-                <div
-                  key={i}
-                  className="card"
-                  style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: 10, opacity: 0.55 }}
-                >
-                  <div style={{ width: '42%', height: 12, borderRadius: 6, background: 'var(--bg-muted)' }} />
-                  <div style={{ width: '88%', height: 15, borderRadius: 6, background: 'var(--bg-muted)' }} />
-                  <div style={{ width: '56%', height: 11, borderRadius: 6, background: 'var(--bg-muted)' }} />
-                </div>
-              ))
+              <div className="home-group-card">
+                {[0, 1, 2, 3].map((i) => (
+                  <div key={i}>
+                    <div
+                      style={{ padding: '16px 18px', display: 'flex', flexDirection: 'column', gap: 10, opacity: 0.5 }}
+                    >
+                      <div style={{ width: '42%', height: 12, borderRadius: 6, background: 'var(--bg-muted)' }} />
+                      <div style={{ width: '88%', height: 15, borderRadius: 6, background: 'var(--bg-muted)' }} />
+                      <div style={{ width: '56%', height: 11, borderRadius: 6, background: 'var(--bg-muted)' }} />
+                    </div>
+                    {i < 3 && <div className="hairline" style={{ margin: '0 16px', width: 'auto' }} />}
+                  </div>
+                ))}
+              </div>
+            ) : filtered.length === 0 ? (
+              <div
+                className="card"
+                style={{ textAlign: 'center', padding: '32px 16px', color: 'var(--ink-muted)', fontSize: 13 }}
+              >
+                {recentOnly ? '新着のメッセージはありません。' : '該当するメッセージはありません。'}
+              </div>
             ) : (
-              <AnimatePresence mode="popLayout">
-                {filtered.length === 0 ? (
-                  <motion.div
-                    key="empty"
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    className="card"
-                    style={{ textAlign: 'center', padding: '32px 16px', color: 'var(--ink-muted)', fontSize: 13 }}
-                  >
-                    {recentOnly ? '新着のメッセージはありません。' : '該当するメッセージはありません。'}
-                  </motion.div>
-                ) : (
-                  filtered.map((msg) => {
-                    const isSelected = selectedMessageId === msg.id;
-                    return (
-                      <motion.button
-                        layout
-                        key={msg.id}
+              <div className="home-group-card">
+                {filtered.map((msg, idx) => {
+                  const isSelected = selectedMessageId === msg.id;
+                  const shortDate = msg.date.replace(/^20\d{2}\//, '');
+                  return (
+                    <div key={msg.id}>
+                      <button
                         type="button"
-                        initial={{ opacity: 0, y: 10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, scale: 0.97 }}
-                        transition={{ type: 'spring', stiffness: 360, damping: 30 }}
-                        whileTap={{ scale: 0.985 }}
                         onClick={() => onSelectMessage(msg)}
-                        className="card card-interactive"
+                        className="home-row"
                         style={{
-                          textAlign: 'left',
-                          width: '100%',
-                          padding: '14px 16px',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: 8,
+                          padding: '15px 16px',
+                          alignItems: 'center',
                           background: isSelected ? 'var(--bg-muted)' : undefined,
-                          borderColor: isSelected ? 'var(--ink)' : msg.unread ? 'var(--border-strong)' : undefined,
                         }}
                       >
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flexWrap: 'wrap' }}>
+                        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
                             {msg.unread && (
                               <span
                                 style={{
@@ -330,70 +318,83 @@ export function MessagesView({
                             )}
                             <span
                               className={`tag ${msg.category === '授業連絡' ? 'tag-solid' : ''}`}
-                              style={{ fontSize: 10, padding: '2px 8px' }}
+                              style={{ fontSize: 10, padding: '1px 7px', flexShrink: 0 }}
                             >
                               {msg.category}
                             </span>
-                            {msg.courseName && (
-                              <span
-                                style={{
-                                  fontSize: 11,
-                                  color: 'var(--ink-secondary)',
-                                  fontWeight: 500,
-                                  overflow: 'hidden',
-                                  textOverflow: 'ellipsis',
-                                  whiteSpace: 'nowrap',
-                                  maxWidth: 165,
-                                }}
-                              >
-                                {msg.courseName}
-                              </span>
-                            )}
-                          </div>
-                          <span className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)', flexShrink: 0 }}>
-                            {msg.date}
-                          </span>
-                        </div>
-
-                        <div
-                          style={{
-                            fontSize: 14,
-                            fontWeight: msg.unread ? 700 : 600,
-                            lineHeight: 1.45,
-                            color: 'var(--ink)',
-                            display: '-webkit-box',
-                            WebkitLineClamp: 2,
-                            WebkitBoxOrient: 'vertical',
-                            overflow: 'hidden',
-                          }}
-                        >
-                          {msg.subject}
-                        </div>
-
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, fontSize: 11, color: 'var(--ink-muted)' }}>
-                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                              {msg.sender}
+                            <span
+                              style={{
+                                fontSize: 12,
+                                color: 'var(--ink-secondary)',
+                                fontWeight: 500,
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              {msg.courseName || msg.sender}
                             </span>
-                            {msg.deadline && (
-                              <span className="mono" style={{ display: 'inline-flex', alignItems: 'center', gap: 3, flexShrink: 0 }}>
-                                <Clock size={10} />
-                                {msg.deadline.replace(/^20\d{2}\//, '')}まで
-                              </span>
-                            )}
-                            {msg.closed && (
-                              <span className="tag" style={{ fontSize: 9, padding: '1px 6px' }}>
-                                終了
-                              </span>
-                            )}
+                            <span
+                              className="mono"
+                              style={{ fontSize: 11.5, color: 'var(--ink-muted)', marginLeft: 'auto', flexShrink: 0 }}
+                            >
+                              {shortDate}
+                            </span>
                           </div>
-                          <ChevronRight size={15} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
+
+                          <div
+                            style={{
+                              fontSize: 15,
+                              fontWeight: msg.unread ? 700 : 600,
+                              lineHeight: 1.45,
+                              color: 'var(--ink)',
+                              display: '-webkit-box',
+                              WebkitLineClamp: 2,
+                              WebkitBoxOrient: 'vertical',
+                              overflow: 'hidden',
+                            }}
+                          >
+                            {msg.subject}
+                          </div>
+
+                          {(msg.courseName || msg.deadline || msg.closed) && (
+                            <div
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: 10,
+                                fontSize: 11.5,
+                                color: 'var(--ink-muted)',
+                              }}
+                            >
+                              {msg.courseName && (
+                                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                  {msg.sender}
+                                </span>
+                              )}
+                              {msg.deadline && (
+                                <span className="mono" style={{ display: 'inline-flex', alignItems: 'center', gap: 3, flexShrink: 0 }}>
+                                  <Clock size={10} />
+                                  {msg.deadline.replace(/^20\d{2}\//, '')}まで
+                                </span>
+                              )}
+                              {msg.closed && (
+                                <span className="tag" style={{ fontSize: 9.5, padding: '1px 6px' }}>
+                                  終了
+                                </span>
+                              )}
+                            </div>
+                          )}
                         </div>
-                      </motion.button>
-                    );
-                  })
-                )}
-              </AnimatePresence>
+                        <ChevronRight size={16} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
+                      </button>
+                      {idx < filtered.length - 1 && (
+                        <div className="hairline" style={{ margin: '0 16px', width: 'auto' }} />
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
             )}
           </div>
 

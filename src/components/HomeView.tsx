@@ -14,7 +14,7 @@ import {
   User,
 } from 'lucide-react';
 import { PERIOD_TIMES } from '../data/scheduleMeta';
-import { isDirectCcsSubmissionUrl } from '../utils/ccsLinks';
+import { isDirectCcsSubmissionUrl, isMinutePaperUrl } from '../utils/ccsLinks';
 import { isRecentNotificationDate } from '../utils/dates';
 import { getTimeGreeting } from '../utils/theme';
 import type {
@@ -989,7 +989,7 @@ export function HomeView({
 
                       return (
                         <div key={item.id}>
-                          {item.url ? (
+                          {item.url && !isMinutePaperUrl(item.url) ? (
                             <a href={item.url} target="_blank" rel="noreferrer" className="home-row" style={{ padding: '15px 18px' }}>
                               {rowInner}
                             </a>
@@ -999,7 +999,9 @@ export function HomeView({
                               className="home-row"
                               style={{ padding: '15px 18px' }}
                               onClick={() => {
-                                if (item.postback) {
+                                if (item.url && isMinutePaperUrl(item.url)) {
+                                  onOpenLiveLink(item.url, null);
+                                } else if (item.postback) {
                                   onOpenLiveLink(null, item.postback);
                                 } else {
                                   onToggleSurvey(item.id);

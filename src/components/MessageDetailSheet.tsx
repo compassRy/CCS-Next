@@ -46,7 +46,9 @@ function renderTextWithLinks(text: string) {
           rel="noreferrer"
           style={{
             color: 'var(--ink)',
+            fontWeight: 600,
             textDecoration: 'underline',
+            textUnderlineOffset: 3,
             wordBreak: 'break-all',
           }}
         >
@@ -56,6 +58,51 @@ function renderTextWithLinks(text: string) {
     }
     return <Fragment key={idx}>{part}</Fragment>;
   });
+}
+
+function renderFormattedMessageBody(body: string) {
+  const normalized = body.replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  if (!normalized) return null;
+  const paragraphs = normalized.split(/\n{2,}/);
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      {paragraphs.map((para, pIdx) => {
+        const lines = para.split('\n');
+        return (
+          <p
+            key={pIdx}
+            style={{
+              margin: 0,
+              fontSize: 14.5,
+              lineHeight: 1.85,
+              color: 'var(--ink)',
+              wordBreak: 'break-word',
+            }}
+          >
+            {lines.map((line, lIdx) => {
+              const trimmed = line.trim();
+              const isHeadingLine =
+                trimmed.length > 0 &&
+                trimmed.length <= 42 &&
+                (/^【[^】]+】/.test(trimmed) || /^[■◆▼●]/.test(trimmed));
+              return (
+                <Fragment key={lIdx}>
+                  {isHeadingLine ? (
+                    <strong style={{ fontWeight: 700, color: 'var(--ink)' }}>
+                      {renderTextWithLinks(line)}
+                    </strong>
+                  ) : (
+                    renderTextWithLinks(line)
+                  )}
+                  {lIdx < lines.length - 1 && <br />}
+                </Fragment>
+              );
+            })}
+          </p>
+        );
+      })}
+    </div>
+  );
 }
 
 export function MessageDetailContent({
@@ -164,14 +211,14 @@ export function MessageDetailContent({
         <>
           <div
             style={{
-              fontSize: 13.5,
-              lineHeight: 1.85,
-              color: 'var(--ink-secondary)',
-              whiteSpace: 'pre-wrap',
-              wordBreak: 'break-word',
+              padding: '2px 2px 4px',
             }}
           >
-            {detail.body ? renderTextWithLinks(detail.body) : '本文はありません。'}
+            {detail.body ? (
+              renderFormattedMessageBody(detail.body)
+            ) : (
+              <span style={{ fontSize: 14, color: 'var(--ink-muted)' }}>本文はありません。</span>
+            )}
           </div>
 
           {/* Attachments */}
@@ -273,64 +320,76 @@ export function MessageDetailContent({
           {/* Related Links */}
           {detail.links.length > 0 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <div className="section-title">関連リンク</div>
-              {detail.links.map((link) =>
-                link.isExternal || isDirectCcsSubmissionUrl(link.url, link.label) ? (
-                  <a
-                    key={link.url}
-                    href={link.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="card card-interactive"
-                    style={{
-                      padding: '11px 14px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 10,
-                      fontSize: 12,
-                      fontWeight: 600,
-                    }}
-                  >
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-                      <Link2 size={14} style={{ flexShrink: 0 }} />
-                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {link.label}
-                      </span>
-                    </span>
-                    <ExternalLink size={14} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
-                  </a>
-                ) : (
-                  <button
-                    key={link.url}
-                    type="button"
-                    onClick={() => {
-                      if (showClose) onClose();
-                      onOpenLiveLink(link.url, null);
-                    }}
-                    className="card card-interactive"
-                    style={{
-                      padding: '11px 14px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 10,
-                      fontSize: 12,
-                      fontWeight: 600,
-                      width: '100%',
-                      textAlign: 'left',
-                    }}
-                  >
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-                      <Link2 size={14} style={{ flexShrink: 0 }} />
-                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {link.label}
-                      </span>
-                    </span>
-                    <ExternalLink size={14} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
-                  </button>
-                )
-              )}
+              <div className="section-header" style={{ marginBottom: 0 }}>
+                <span className="section-title">関連リンク</span>
+                <span className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
+                  {detail.links.length}件
+                </span>
+              </div>
+              <div className="home-group-card">
+                {detail.links.map((link, idx) => (
+                  <div key={link.url}>
+                    {link.isExternal || isDirectCcsSubmissionUrl(link.url, link.label) ? (
+                      <a
+                        href={link.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="home-row"
+                        style={{ padding: '12px 14px', alignItems: 'center' }}
+                      >
+                        <div
+                          style={{
+                            width: 34,
+                            height: 34,
+                            borderRadius: 10,
+                            background: 'var(--bg-muted)',
+                            display: 'grid',
+                            placeItems: 'center',
+                            flexShrink: 0,
+                          }}
+                        >
+                          <Link2 size={15} />
+                        </div>
+                        <span style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: 600, lineHeight: 1.45, wordBreak: 'break-word' }}>
+                          {link.label}
+                        </span>
+                        <ExternalLink size={15} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
+                      </a>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (showClose) onClose();
+                          onOpenLiveLink(link.url, null);
+                        }}
+                        className="home-row"
+                        style={{ padding: '12px 14px', alignItems: 'center' }}
+                      >
+                        <div
+                          style={{
+                            width: 34,
+                            height: 34,
+                            borderRadius: 10,
+                            background: 'var(--bg-muted)',
+                            display: 'grid',
+                            placeItems: 'center',
+                            flexShrink: 0,
+                          }}
+                        >
+                          <Link2 size={15} />
+                        </div>
+                        <span style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: 600, lineHeight: 1.45, wordBreak: 'break-word' }}>
+                          {link.label}
+                        </span>
+                        <ExternalLink size={15} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
+                      </button>
+                    )}
+                    {idx < detail.links.length - 1 && (
+                      <div className="hairline" style={{ margin: '0 14px', width: 'auto' }} />
+                    )}
+                  </div>
+                ))}
+              </div>
             </div>
           )}
 

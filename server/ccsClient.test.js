@@ -1180,3 +1180,45 @@ test('parseMinutePaperPage extracts JP22002 metadata, textarea, radio options, a
   assert.equal(parsed.fields[0].name, 'ctl00$ContentMain$ctlTextInput1');
   assert.equal(parsed.fields[0].maxLength, 3000);
 });
+
+test('parsePortalPage excludes student bulletin and ranking tabs from official BBS notices', () => {
+  const html = `
+    <div id="ctl00_ContentMain_ctlLeftColumn">
+      <section class="top-bbs">
+        <div class="latest">
+          <ul class="top-list">
+            <li class="top-list__item">
+              <a href="https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Top/TP11011.aspx?keiji_seq=1">
+                <span class="top-bbs__date">12/14 教務課</span>
+                <span class="top-bbs__title">定期試験時間割掲示</span>
+              </a>
+            </li>
+          </ul>
+        </div>
+        <div class="student">
+          <ul class="top-list">
+            <li class="top-list__item">
+              <a href="https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Top/TP11011.aspx?keiji_seq=2">
+                <span class="top-bbs__date">12/10 現社2年 学生</span>
+                <span class="top-bbs__title">フットサルしたい人</span>
+              </a>
+            </li>
+          </ul>
+        </div>
+        <div class="ranking">
+          <ul class="top-list">
+            <li class="top-list__item">
+              <a href="https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Top/TP11011.aspx?keiji_seq=3">
+                <span class="top-bbs__date">11/20 総務課</span>
+                <span className="top-bbs__title">古いランキング記事</span>
+              </a>
+            </li>
+          </ul>
+        </div>
+      </section>
+    </div>
+  `;
+  const parsed = parsePortalPage(html, 'https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Top/TP01001.aspx');
+  assert.equal(parsed.notices.length, 1);
+  assert.equal(parsed.notices[0].title, '定期試験時間割掲示');
+});

@@ -2113,7 +2113,17 @@ function extractNguLeftColumnNotices($, pageUrl) {
 
   // BBS notices only (section.top-bbs / TP11011.aspx).
   // Contact box items (section.top-contact / TP10011.aspx) are already served in the dedicated Messages tab.
-  $left.find('section.top-bbs ul.top-list li.top-list__item').each((_, el) => {
+  // When CCS2 splits BBS into tabs (.latest, .important, .student, .ranking), only take official university tabs
+  // (.latest + .important) so student bulletin posts and stale ranking items don't pollute Notices.
+  const $officialBbsItems = $left.find(
+    'section.top-bbs .latest ul.top-list li.top-list__item, section.top-bbs .important ul.top-list li.top-list__item'
+  );
+  const $bbsItems =
+    $officialBbsItems.length > 0
+      ? $officialBbsItems
+      : $left.find('section.top-bbs ul.top-list li.top-list__item');
+
+  $bbsItems.each((_, el) => {
     const $li = $(el);
     const $a = $li.find('a').first();
     const action = extractActionFromElement($, $a, pageUrl);
