@@ -12,6 +12,7 @@ import {
   Loader2,
   Plus,
   RefreshCw,
+  Trash2,
   Upload,
   X,
 } from 'lucide-react';
@@ -61,6 +62,8 @@ export function CcsFolderSheet({
   const [explanation, setExplanation] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const resetCompose = () => {
@@ -170,6 +173,33 @@ export function CcsFolderSheet({
       setSubmitError(err instanceof Error ? err.message : 'リンクURLの登録に失敗しました。');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleDeleteItem = async (itemId: string, checkboxName: string) => {
+    if (!folder || deletingId) return;
+    setDeletingId(itemId);
+    setSubmitError(null);
+    try {
+      const res = await fetch('/api/folder/delete', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          folderUrl: folder.url,
+          checkboxName,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok || !data.folder) {
+        throw new Error(data.error || '削除に失敗しました。');
+      }
+      setConfirmDeleteId(null);
+      onUpdated(data.folder as CcsFolderData, '削除しました');
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : '削除に失敗しました。');
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -500,6 +530,8 @@ export function CcsFolderSheet({
               const isFolder = item.kind === 'folder';
               const isLink = item.kind === 'link';
               const href = isLink ? item.url : `/api/portal/download?url=${encodeURIComponent(item.downloadUrl || item.url)}`;
+              const isConfirming = confirmDeleteId === item.id;
+              const isDeleting = deletingId === item.id;
               const inner = (
                 <>
                   <div
@@ -524,6 +556,11 @@ export function CcsFolderSheet({
                         {[item.size, item.updatedAt].filter(Boolean).join(' · ')}
                       </div>
                     )}
+                    {item.description && (
+                      <div style={{ fontSize: 11.5, color: 'var(--ink-secondary)', marginTop: 3 }}>
+                        {item.description}
+                      </div>
+                    )}
                   </div>
                   {isFolder ? (
                     <ChevronRight size={15} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
@@ -537,15 +574,63 @@ export function CcsFolderSheet({
 
               return (
                 <div key={item.id}>
-                  {isFolder ? (
-                    <button type="button" className="home-row" style={{ padding: '12px 14px' }} onClick={() => onNavigate(item.url)}>
-                      {inner}
-                    </button>
-                  ) : (
-                    <a href={href} target="_blank" rel="noreferrer" className="home-row" style={{ padding: '12px 14px' }}>
-                      {inner}
-                    </a>
-                  )}
+                  <div style={{ display: 'flex', alignItems: 'center' }}>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      {isFolder ? (
+                        <button type="button" className="home-row" style={{ padding: '12px 14px' }} onClick={() => onNavigate(item.url)}>
+                          {inner}
+                        </button>
+                      ) : (
+                        <a href={href} target="_blank" rel="noreferrer" className="home-row" style={{ padding: '12px 14px' }}>
+                          {inner}
+                        </a>
+                      )}
+                    </div>
+                    {item.checkboxName && (
+                      <div style={{ paddingRight: 10, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 4 }}>
+                        {isConfirming ? (
+                          <>
+                            <button
+                              type="button"
+                              disabled={isDeleting}
+                              onClick={() => void handleDeleteItem(item.id, item.checkboxName!)}
+                              className="tag"
+                              style={{
+                                padding: '5px 9px',
+                                fontSize: 11,
+                                fontWeight: 700,
+                                background: '#dc2626',
+                                color: '#ffffff',
+                                borderColor: '#dc2626',
+                              }}
+                            >
+                              {isDeleting ? '削除中...' : '削除する'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isDeleting}
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="tag"
+                              style={{ padding: '5px 8px', fontSize: 11 }}
+                            >
+                              取消
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(item.id)}
+                            className="icon-btn"
+                            style={{ width: 30, height: 30 }}
+                            aria-label={`${item.name} を削除`}
+                            title="削除"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
                   {idx < folder.items.length - 1 && (
                     <div className="hairline" style={{ margin: '0 14px', width: 'auto' }} />
                   )}

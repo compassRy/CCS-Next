@@ -908,6 +908,52 @@ export class CcsSessionClient {
     return this._finalizeFolderFormSubmit(postRes, backFolderUrl);
   }
 
+  async deleteCcsFolderItems(folderUrl, checkboxNames = []) {
+    if (!this.authenticated) {
+      throw new Error('ログインセッションがありません。');
+    }
+    const targets = (Array.isArray(checkboxNames) ? checkboxNames : [checkboxNames]).filter(Boolean);
+    if (targets.length === 0) {
+      throw new Error('削除する項目が選択されていません。');
+    }
+    const resolved = resolveAllowedCcsUrl(folderUrl || CCS_FOLDER_URL, this.homeUrl || this.lastUrl || CCS_LOGIN_URL);
+    const pageRes = await this.fetchSubresource(resolved, {
+      method: 'GET',
+      referer: this.homeUrl || this.lastUrl || CCS_LOGIN_URL,
+    });
+    if (/LOGINCCS\.aspx/i.test(pageRes.url) && pageRes.html.includes('ctlLoginPassword')) {
+      this.authenticated = false;
+      throw new Error('CCSのセッションが期限切れになりました。再度ログインしてください。');
+    }
+
+    const $ = cheerio.load(pageRes.html);
+    const deleteTarget =
+      parsePostbackCall(
+        $('#ctl00_ContentMain_ctlTopNavigationDeleteButton').attr('href') ||
+          $('#ctl00_ContentMain_ctlBottomNavigationDeleteButton').attr('href') ||
+          ''
+      )?.eventTarget || 'ctl00$ContentMain$ctlTopNavigationDeleteButton';
+
+    const formState = extractFormState(pageRes.html, pageRes.url);
+    const params = new URLSearchParams();
+    for (const [k, v] of Object.entries(formState.hiddenFields || {})) {
+      params.set(k, v);
+    }
+    params.set('__EVENTTARGET', deleteTarget);
+    params.set('__EVENTARGUMENT', '');
+    for (const cbName of targets) {
+      params.set(cbName, 'on');
+    }
+
+    const postRes = await this.fetchSubresource(formState.actionUrl, {
+      method: 'POST',
+      referer: pageRes.url,
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: params.toString(),
+    });
+    return this._finalizeFolderFormSubmit(postRes, resolved);
+  }
+
   async createCcsFolderLink(addLinkUrl, { url, name = '', explanation = '' }, backFolderUrl = CCS_FOLDER_URL) {
     if (!this.authenticated) {
       throw new Error('ログインセッションがありません。');
@@ -946,6 +992,52 @@ export class CcsSessionClient {
       body: params.toString(),
     });
     return this._finalizeFolderFormSubmit(postRes, backFolderUrl);
+  }
+
+  async deleteCcsFolderItems(folderUrl, checkboxNames = []) {
+    if (!this.authenticated) {
+      throw new Error('ログインセッションがありません。');
+    }
+    const targets = (Array.isArray(checkboxNames) ? checkboxNames : [checkboxNames]).filter(Boolean);
+    if (targets.length === 0) {
+      throw new Error('削除する項目が選択されていません。');
+    }
+    const resolved = resolveAllowedCcsUrl(folderUrl || CCS_FOLDER_URL, this.homeUrl || this.lastUrl || CCS_LOGIN_URL);
+    const pageRes = await this.fetchSubresource(resolved, {
+      method: 'GET',
+      referer: this.homeUrl || this.lastUrl || CCS_LOGIN_URL,
+    });
+    if (/LOGINCCS\.aspx/i.test(pageRes.url) && pageRes.html.includes('ctlLoginPassword')) {
+      this.authenticated = false;
+      throw new Error('CCSのセッションが期限切れになりました。再度ログインしてください。');
+    }
+
+    const $ = cheerio.load(pageRes.html);
+    const deleteTarget =
+      parsePostbackCall(
+        $('#ctl00_ContentMain_ctlTopNavigationDeleteButton').attr('href') ||
+          $('#ctl00_ContentMain_ctlBottomNavigationDeleteButton').attr('href') ||
+          ''
+      )?.eventTarget || 'ctl00$ContentMain$ctlTopNavigationDeleteButton';
+
+    const formState = extractFormState(pageRes.html, pageRes.url);
+    const params = new URLSearchParams();
+    for (const [k, v] of Object.entries(formState.hiddenFields || {})) {
+      params.set(k, v);
+    }
+    params.set('__EVENTTARGET', deleteTarget);
+    params.set('__EVENTARGUMENT', '');
+    for (const cbName of targets) {
+      params.set(cbName, 'on');
+    }
+
+    const postRes = await this.fetchSubresource(formState.actionUrl, {
+      method: 'POST',
+      referer: pageRes.url,
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: params.toString(),
+    });
+    return this._finalizeFolderFormSubmit(postRes, resolved);
   }
 
   async fetchCourseDetail(targetUrl) {
@@ -3707,7 +3799,7 @@ function findMinutePaperConfirmAction($, pageUrl) {
     if (/ctlInputEntry|Clear|Back|Cancel|Return/i.test(id)) return;
     const text = cleanText($el.text() || $el.attr('value') || '');
     if (!text || /戻る|キャンセル|修正|クリア/.test(text)) return;
-    if (/登録|送信|回答|確定|完了|提出/.test(text)) {
+    if (/登録|送信|回答|確定|完了|提出|削除/.test(text)) {
       const pb = parsePostbackCall($el.attr('onclick') || $el.attr('href') || '');
       if (pb) {
         found = { postback: pb };
@@ -3946,72 +4038,113 @@ export function parseCcsFolderPage(html, pageUrl = CCS_FOLDER_URL) {
 
   const items = [];
   const seen = new Set();
-  const $fileList = $('#file_list');
-  if ($fileList.length > 0 && $('#ctl00_ContentMain_ctlNoFiles').length === 0) {
-    const $rows = $fileList.find('table tr').length > 0
-      ? $fileList.find('table tr')
-      : $fileList.find('li');
-    $rows.each((idx, row) => {
+  const $flexRows = $('#ctl00_ContentMain_ctlFiles ul.flex-list > li.flex-row:not(.flex-row-header)');
+  if ($flexRows.length > 0) {
+    $flexRows.each((idx, row) => {
       const $row = $(row);
-      if ($row.find('th').length > 0 && $row.find('td').length === 0) return;
-      const $links = $row.find('a');
-      if ($links.length === 0) return;
+      const checkboxName = $row.find('input[type="checkbox"][name]').first().attr('name') || null;
+      const seqNo = $row.find('input[name$="ctlSeqNo"]').first().attr('value') || null;
+      const isDirFlag = $row.find('input[name$="ctlIsDirectory"]').first().attr('value') === '1';
 
-      let primaryLink = null;
-      let downloadUrl = null;
+      const $nameCell = $row.find('.dsp_name .flex-cell-value').first();
+      const $a = ($nameCell.length ? $nameCell : $row.find('.flex-cell-value')).find('a').first();
+      if ($a.length === 0) return;
+
+      const rawHref = cleanText($a.attr('href') || '');
+      if (!rawHref || /^javascript:/i.test(rawHref)) return;
+      const resolvedUrl = /^https?:\/\//i.test(rawHref)
+        ? rawHref
+        : tryResolveCcsHref(rawHref, pageUrl);
+      if (!resolvedUrl) return;
+
+      const name = cleanText($a.text()) || cleanText($nameCell.text());
+      if (!name) return;
+
       let kind = 'file';
-
-      $links.each((__, a) => {
-        const $a = $(a);
-        const rawHref = cleanText($a.attr('href') || '');
-        if (!rawHref || /^javascript:/i.test(rawHref)) return;
-        const resolved = /^https?:\/\//i.test(rawHref) ? rawHref : tryResolveCcsHref(rawHref, pageUrl);
-        if (!resolved) return;
-        const linkText = cleanText($a.text());
-        if (!primaryLink && linkText && !/^(ダウンロード|削除|編集|詳細)$/.test(linkText)) {
-          primaryLink = { label: linkText, url: resolved };
-        }
-        if (/Storage\/|download=1/i.test(resolved) || /ダウンロード/.test(linkText)) {
-          downloadUrl = resolved;
-        }
-      });
-
-      if (!primaryLink) {
-        const firstA = $links.first();
-        const rawHref = cleanText(firstA.attr('href') || '');
-        const resolved = /^https?:\/\//i.test(rawHref) ? rawHref : tryResolveCcsHref(rawHref, pageUrl);
-        const label = cleanText(firstA.text());
-        if (label && resolved) primaryLink = { label, url: resolved };
-      }
-      if (!primaryLink) return;
-
-      if (/TP15001\.aspx/i.test(primaryLink.url)) {
+      if (isDirFlag || $a.hasClass('folder') || /TP15001\.aspx/i.test(resolvedUrl)) {
         kind = 'folder';
-      } else if (!downloadUrl && !/ccs2\.ngu\.ac\.jp/i.test(primaryLink.url)) {
+      } else if ($a.hasClass('file') || /Storage\/|download=1/i.test(resolvedUrl)) {
+        kind = 'file';
+      } else {
         kind = 'link';
-      } else if ($row.hasClass('link') || $row.find('.link_icon, [src*="link"]').length > 0) {
-        kind = 'link';
-      } else if ($row.hasClass('dir') || $row.find('.folder_icon, [src*="folder"]').length > 0) {
-        kind = 'folder';
       }
 
-      const rowText = cleanText($row.text());
-      const sizeMatch = rowText.match(/\b([0-9.,]+\s*(?:KB|MB|GB|B|バイト))\b/i);
-      const dateMatch = rowText.match(/\b(20\d{2}\/\d{1,2}\/\d{1,2}(?:\s+\d{1,2}:\d{2})?)\b/);
-      const key = `${kind}|${primaryLink.label}|${primaryLink.url}`;
+      const fileType = cleanText($row.find('.file_type .flex-cell-value').text());
+      const size = cleanText($row.find('.file_size .flex-cell-value').text());
+      const updatedAt = cleanText($row.find('.edit_datetime .flex-cell-value').text());
+      const description = cleanText($row.find('.explanation .flex-cell-value').text());
+      const key = `${kind}|${seqNo || ''}|${name}|${resolvedUrl}`;
       if (seen.has(key)) return;
       seen.add(key);
 
       items.push({
-        id: `ccsfl-${idx}-${items.length}`,
+        id: seqNo ? `ccsfl-${seqNo}` : `ccsfl-${idx}-${items.length}`,
         kind,
-        name: primaryLink.label,
-        size: sizeMatch ? sizeMatch[1] : undefined,
-        updatedAt: dateMatch ? dateMatch[1] : undefined,
-        url: primaryLink.url,
-        downloadUrl: downloadUrl || (kind === 'file' ? primaryLink.url : null),
+        name,
+        size: size || (fileType ? fileType.toUpperCase() : undefined),
+        updatedAt: updatedAt || undefined,
+        description: description || undefined,
+        url: resolvedUrl,
+        downloadUrl: kind === 'file' ? resolvedUrl : null,
+        checkboxName,
+        seqNo,
       });
     });
+  } else {
+    const $fileList = $('#file_list');
+    if ($fileList.length > 0 && $('#ctl00_ContentMain_ctlNoFiles').length === 0) {
+      const $rows = $fileList.find('table tr').length > 0
+        ? $fileList.find('table tr')
+        : $fileList.find('li');
+      $rows.each((idx, row) => {
+        const $row = $(row);
+        if ($row.find('th').length > 0 && $row.find('td').length === 0) return;
+        const $links = $row.find('a');
+        if ($links.length === 0) return;
+
+        let primaryLink = null;
+        let downloadUrl = null;
+        let kind = 'file';
+
+        $links.each((__, a) => {
+          const $a = $(a);
+          const rawHref = cleanText($a.attr('href') || '');
+          if (!rawHref || /^javascript:/i.test(rawHref)) return;
+          const resolved = /^https?:\/\//i.test(rawHref) ? rawHref : tryResolveCcsHref(rawHref, pageUrl);
+          if (!resolved) return;
+          const linkText = cleanText($a.text());
+          if (!primaryLink && linkText && !/^(ダウンロード|削除|編集|詳細)$/.test(linkText)) {
+            primaryLink = { label: linkText, url: resolved };
+          }
+          if (/Storage\/|download=1/i.test(resolved) || /ダウンロード/.test(linkText)) {
+            downloadUrl = resolved;
+          }
+        });
+
+        if (!primaryLink) return;
+        if (/TP15001\.aspx/i.test(primaryLink.url)) kind = 'folder';
+        else if (!downloadUrl && !/ccs2\.ngu\.ac\.jp/i.test(primaryLink.url)) kind = 'link';
+
+        const rowText = cleanText($row.text());
+        const sizeMatch = rowText.match(/\b([0-9.,]+\s*(?:KB|MB|GB|B|バイト))\b/i);
+        const dateMatch = rowText.match(/\b(20\d{2}\/\d{1,2}\/\d{1,2}(?:\s+\d{1,2}:\d{2})?)\b/);
+        const key = `${kind}|${primaryLink.label}|${primaryLink.url}`;
+        if (seen.has(key)) return;
+        seen.add(key);
+
+        items.push({
+          id: `ccsfl-${idx}-${items.length}`,
+          kind,
+          name: primaryLink.label,
+          size: sizeMatch ? sizeMatch[1] : undefined,
+          updatedAt: dateMatch ? dateMatch[1] : undefined,
+          url: primaryLink.url,
+          downloadUrl: downloadUrl || (kind === 'file' ? primaryLink.url : null),
+          checkboxName: null,
+          seqNo: null,
+        });
+      });
+    }
   }
 
   return {

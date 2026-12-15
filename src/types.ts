@@ -223,8 +223,11 @@ export interface CcsFolderItem {
   name: string;
   size?: string;
   updatedAt?: string;
+  description?: string;
   url: string;
   downloadUrl?: string | null;
+  checkboxName?: string | null;
+  seqNo?: string | null;
 }
 
 export interface CcsFolderData {

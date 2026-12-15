@@ -1244,14 +1244,27 @@ test('parseCcsFolderPage extracts capacity, trees, breadcrumbs, edit links, and 
       <a href="TP15011.aspx?mode=add&amp;ccsfl_kb=1">フォルダを作成</a>
       <a href="TP15013.aspx?mode=add&amp;ccsfl_kb=1">リンクURLを作成</a>
     </div>
-    <div id="file_list">
-      <table>
-        <tr>
-          <td><a href="https://ccs2.ngu.ac.jp/CCS2/WebSite/Storage/?key=abc&amp;download=1">report.pdf</a></td>
-          <td>120KB</td>
-          <td>2026/12/15 14:00</td>
-        </tr>
-      </table>
+    <div id="ctl00_ContentMain_ctlFiles">
+      <ul class="flex-list">
+        <li class="flex-row flex-row-header">
+          <div class="flex-item dsp_name"><div class="flex-cell-title">名前<a href="TP15001.aspx?sort=dsp_name"></a></div></div>
+        </li>
+        <li class="flex-row odd">
+          <div class="flex-item is_selected">
+            <div class="flex-cell-value">
+              <input type="checkbox" name="ctl00$ContentMain$ctlFiles$ctl02$ctlCheckBox" />
+              <input type="hidden" name="ctl00$ContentMain$ctlFiles$ctl02$ctlSeqNo" value="525870" />
+              <input type="hidden" name="ctl00$ContentMain$ctlFiles$ctl02$ctlIsDirectory" value="0" />
+            </div>
+          </div>
+          <div class="flex-item dsp_name">
+            <div class="flex-cell-title">名前<a href="TP15001.aspx?sort=dsp_name"></a></div>
+            <div class="flex-cell-value"><a class="file" href="https://ccs2.ngu.ac.jp/CCS2/WebSite/Storage/?key=abc&amp;download=1">report.pdf</a></div>
+          </div>
+          <div class="flex-item file_size"><div class="flex-cell-value">120KB</div></div>
+          <div class="flex-item edit_datetime"><div class="flex-cell-value">2026/12/15 14:00</div></div>
+        </li>
+      </ul>
     </div>
   `;
   const parsed = parseCcsFolderPage(html, 'https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Top/TP15001.aspx');
@@ -1266,4 +1279,6 @@ test('parseCcsFolderPage extracts capacity, trees, breadcrumbs, edit links, and 
   assert.equal(parsed.items[0].kind, 'file');
   assert.equal(parsed.items[0].name, 'report.pdf');
   assert.equal(parsed.items[0].size, '120KB');
+  assert.equal(parsed.items[0].downloadUrl, 'https://ccs2.ngu.ac.jp/CCS2/WebSite/Storage/?key=abc&download=1');
+  assert.equal(parsed.items[0].checkboxName, 'ctl00$ContentMain$ctlFiles$ctl02$ctlCheckBox');
 });

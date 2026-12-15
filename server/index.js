@@ -474,6 +474,27 @@ app.post('/api/folder/link', async (req, res) => {
   }
 });
 
+app.post('/api/folder/delete', async (req, res) => {
+  const found = getSession(req);
+  if (!found || !found.client.authenticated) {
+    return res.status(401).json({ error: '未ログイン状態です。' });
+  }
+  const { folderUrl, checkboxName, checkboxNames } = req.body || {};
+  const list = Array.isArray(checkboxNames) ? checkboxNames : checkboxName ? [checkboxName] : [];
+  try {
+    const folder = await found.client.deleteCcsFolderItems(folderUrl, list);
+    return res.json({ ok: true, folder });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : '削除に失敗しました。';
+    if (!found.client.authenticated) {
+      sessions.delete(found.sid);
+      clearSessionCookie(req, res);
+      return res.status(401).json({ error: message });
+    }
+    return res.status(400).json({ error: message });
+  }
+});
+
 // Fetch clean structured CCS course page detail (JP03001.aspx)
 app.get('/api/courses/detail', async (req, res) => {
   const found = getSession(req);
