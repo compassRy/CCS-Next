@@ -1,7 +1,7 @@
 {
-  "name": "Vibe CCS",
-  "short_name": "Vibe CCS",
-  "description": "Vibe CCS — 時間割・お知らせ・課題クライアント",
+  "name": "NEXGU",
+  "short_name": "NEXGU",
+  "description": "NEXGU（ネグ）— 時間割・お知らせ・課題クライアント",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

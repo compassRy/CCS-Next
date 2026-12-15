@@ -6,12 +6,15 @@ import {
   Download,
   ExternalLink,
   Globe,
+  History,
   LogOut,
   MessageSquarePlus,
   Palette,
+  QrCode,
   Sliders,
   Smartphone,
 } from 'lucide-react';
+import { CHANGELOG_ENTRIES } from '../data/changelog';
 import { THEME_APPEARANCE_OPTIONS, THEME_COLOR_OPTIONS } from '../utils/theme';
 import type { PortalPayload, ThemeAppearance, ThemeColorId } from '../types';
 
@@ -32,6 +35,8 @@ interface SettingsViewProps {
   onToggleInstallPromptAuto: () => void;
   onCopyDiagnostics?: () => void;
   onOpenFeedback?: () => void;
+  onOpenShare?: () => void;
+  onOpenChangelog?: () => void;
   onLogout: () => void;
 }
 
@@ -52,8 +57,11 @@ export function SettingsView({
   onToggleInstallPromptAuto,
   onCopyDiagnostics,
   onOpenFeedback,
+  onOpenShare,
+  onOpenChangelog,
   onLogout,
 }: SettingsViewProps) {
+  const latestChangelog = CHANGELOG_ENTRIES[0];
   return (
     <motion.div
       initial={{ opacity: 0, y: 10 }}
@@ -237,6 +245,74 @@ export function SettingsView({
                 {installPromptDismissed ? 'OFF' : 'ON'}
               </span>
             </motion.button>
+          </div>
+        </section>
+
+        {/* 共有・アップデート情報 */}
+        <section>
+          <div className="section-header">
+            <span className="section-title">NEXGU（ネグ）について</span>
+          </div>
+
+          <div className="card" style={{ padding: 6 }}>
+            {onOpenShare && (
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.985 }}
+                onClick={onOpenShare}
+                style={{
+                  width: '100%',
+                  padding: '13px 12px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 12,
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 11, textAlign: 'left' }}>
+                  <QrCode size={16} />
+                  <div>
+                    <div style={{ fontSize: 13.5, fontWeight: 600 }}>ネグを共有</div>
+                    <div style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
+                      QRコード・URLリンクでシェア
+                    </div>
+                  </div>
+                </div>
+                <ChevronRight size={15} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
+              </motion.button>
+            )}
+
+            {onOpenChangelog && (
+              <>
+                {onOpenShare && <div className="hairline" style={{ margin: '0 12px', width: 'auto' }} />}
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.985 }}
+                  onClick={onOpenChangelog}
+                  style={{
+                    width: '100%',
+                    padding: '13px 12px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 11, textAlign: 'left' }}>
+                    <History size={16} />
+                    <div>
+                      <div style={{ fontSize: 13.5, fontWeight: 600 }}>アップデート内容</div>
+                      <div style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
+                        {latestChangelog
+                          ? `最終更新 ${latestChangelog.date} · ${latestChangelog.version}`
+                          : '更新履歴を確認'}
+                      </div>
+                    </div>
+                  </div>
+                  <ChevronRight size={15} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
+                </motion.button>
+              </>
+            )}
           </div>
         </section>
 

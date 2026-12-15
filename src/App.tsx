@@ -75,6 +75,12 @@ const MinutePaperSheet = lazy(() =>
 const CreditsSheet = lazy(() =>
   import('./components/CreditsSheet').then((m) => ({ default: m.CreditsSheet }))
 );
+const ShareSheet = lazy(() =>
+  import('./components/ShareSheet').then((m) => ({ default: m.ShareSheet }))
+);
+const ChangelogSheet = lazy(() =>
+  import('./components/ChangelogSheet').then((m) => ({ default: m.ChangelogSheet }))
+);
 import type {
   AppTab,
   CalendarEventItem,
@@ -239,6 +245,8 @@ export function App() {
   const [creditsLoading, setCreditsLoading] = useState(false);
   const [creditsData, setCreditsData] = useState<CreditsGradesData | null>(null);
   const [creditsError, setCreditsError] = useState<string | null>(null);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [changelogOpen, setChangelogOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [updatesOverlayOpen, setUpdatesOverlayOpen] = useState(false);
   const [unseenUpdates, setUnseenUpdates] = useState<{
@@ -1129,10 +1137,10 @@ export function App() {
                 style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}
               >
                 <div className="brand-cube" style={{ width: 44, height: 44, fontSize: 15, borderRadius: 14 }}>
-                  V.
+                  N.
                 </div>
                 <span className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)', letterSpacing: '0.12em' }}>
-                  Vibe CCS
+                  NEXGU
                 </span>
               </motion.div>
             </div>
@@ -1148,9 +1156,10 @@ export function App() {
               <aside className="desktop-sidebar" aria-label="サイドナビゲーション">
                 <div>
                   <div className="brand-mark" style={{ padding: '4px 6px' }}>
-                    <div className="brand-cube">V.</div>
+                    <div className="brand-cube">N.</div>
                     <div className="brand-titles">
-                      <span className="brand-name">Vibe CCS</span>
+                      <span className="brand-name">NEXGU</span>
+                      <span className="brand-sub" style={{ fontSize: 10, color: 'var(--ink-muted)' }}>ネグ</span>
                     </div>
                   </div>
 
@@ -1237,9 +1246,9 @@ export function App() {
                 {/* Sticky Glassmorphic Top Header */}
                 <header className="top-header">
                   <div className="brand-mark top-header-brand">
-                    <div className="brand-cube">V.</div>
+                    <div className="brand-cube">N.</div>
                     <div className="brand-titles">
-                      <span className="brand-name">Vibe CCS</span>
+                      <span className="brand-name">NEXGU</span>
                     </div>
                   </div>
 
@@ -1249,7 +1258,7 @@ export function App() {
                         ? activeCourse.title
                         : activeTab === 'settings'
                           ? '設定'
-                          : navTabs.find((t) => t.id === activeTab)?.label || 'Vibe CCS'}
+                          : navTabs.find((t) => t.id === activeTab)?.label || 'NEXGU'}
                     </span>
                     {portal.profile.year && (
                       <span className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
@@ -1471,6 +1480,7 @@ export function App() {
                             portal={portal}
                             onOpenMenuLink={handleOpenMenuLink}
                             onOpenCredits={() => void openCreditsSheet()}
+                            onOpenShare={() => setShareOpen(true)}
                             onOpenCurrentLiveDoc={() => {
                               if (portal.cleanDocument) {
                                 setReaderHistory([portal.cleanDocument]);
@@ -1504,6 +1514,8 @@ export function App() {
                             onToggleInstallPromptAuto={handleToggleInstallPromptAuto}
                             onCopyDiagnostics={handleCopyDiagnostics}
                             onOpenFeedback={() => setFeedbackOpen(true)}
+                            onOpenShare={() => setShareOpen(true)}
+                            onOpenChangelog={() => setChangelogOpen(true)}
                             onLogout={handleLogout}
                           />
                         </motion.div>
@@ -1651,6 +1663,21 @@ export function App() {
                   onClose={() => setFeedbackOpen(false)}
                   currentTab={activeTab}
                   onSubmitted={showToast}
+                />
+              )}
+
+              {shareOpen && (
+                <ShareSheet
+                  open={shareOpen}
+                  onClose={() => setShareOpen(false)}
+                  onNotify={showToast}
+                />
+              )}
+
+              {changelogOpen && (
+                <ChangelogSheet
+                  open={changelogOpen}
+                  onClose={() => setChangelogOpen(false)}
                 />
               )}
 

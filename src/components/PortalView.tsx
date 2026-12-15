@@ -5,6 +5,7 @@ import {
   ChevronRight,
   ExternalLink,
   FileCode2,
+  QrCode,
 } from 'lucide-react';
 import { getYearProgress, type YearProgressMode } from '../utils/yearProgress';
 import type { MenuLinkItem, PortalPayload } from '../types';
@@ -14,6 +15,7 @@ interface PortalViewProps {
   onOpenMenuLink: (item: MenuLinkItem) => void;
   onOpenCurrentLiveDoc: () => void;
   onOpenCredits?: () => void;
+  onOpenShare?: () => void;
 }
 
 export function PortalView({
@@ -21,6 +23,7 @@ export function PortalView({
   onOpenMenuLink,
   onOpenCurrentLiveDoc,
   onOpenCredits,
+  onOpenShare,
 }: PortalViewProps) {
   const groupedMenus = useMemo(() => {
     const map = new Map<string, MenuLinkItem[]>();
@@ -321,6 +324,34 @@ export function PortalView({
             <ChevronRight size={16} />
           </motion.button>
         ) : null}
+
+        {onOpenShare && (
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.985 }}
+            onClick={onOpenShare}
+            className="card card-interactive"
+            style={{
+              padding: '14px 18px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              textAlign: 'left',
+              width: '100%',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <QrCode size={17} />
+              <div>
+                <div style={{ fontSize: 13, fontWeight: 700 }}>ネグを共有</div>
+                <div style={{ fontSize: 11, color: 'var(--ink-muted)', marginTop: 2 }}>
+                  QRコード・リンクでNEXGU（ネグ）を共有
+                </div>
+              </div>
+            </div>
+            <ChevronRight size={15} color="var(--ink-muted)" />
+          </motion.button>
+        )}
       </div>
 
       {/* Grouped CCS Portal Menu Links in Responsive 2-Column Grid */}

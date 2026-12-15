@@ -132,24 +132,29 @@ export function LoginScreen({
           >
             <svg width="26" height="26" viewBox="0 0 32 32" fill="none">
               <path
-                d="M7.5 8L16 24.5L24.5 8H20.2L16 16.8L11.8 8H7.5Z"
+                d="M7.5 24V8H11.5L20.5 17.5V8H24.5V24H20.5L11.5 14.5V24H7.5Z"
                 fill="currentColor"
               />
             </svg>
           </motion.div>
 
           <div>
-            <h1
-              style={{
-                margin: 0,
-                fontSize: 30,
-                fontWeight: 700,
-                letterSpacing: '-0.03em',
-                lineHeight: 1.15,
-              }}
-            >
-              Vibe CCS
-            </h1>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+              <h1
+                style={{
+                  margin: 0,
+                  fontSize: 30,
+                  fontWeight: 700,
+                  letterSpacing: '-0.03em',
+                  lineHeight: 1.15,
+                }}
+              >
+                NEXGU
+              </h1>
+              <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink-muted)' }}>
+                ネグ
+              </span>
+            </div>
             <p
               style={{
                 margin: '8px 0 0',
