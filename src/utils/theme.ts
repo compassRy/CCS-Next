@@ -47,6 +47,15 @@ export const THEME_OPTIONS: ThemeMeta[] = [
     metaColor: '#f7faf8',
   },
   {
+    id: 'orange',
+    label: 'オレンジ',
+    description: '温かみのあるオレンジ基調',
+    polarity: 'light',
+    swatchBg: '#ea580c',
+    swatchInk: '#fffaf5',
+    metaColor: '#fffaf5',
+  },
+  {
     id: 'dark',
     label: 'ダーク',
     description: '黒基調のモノクロ',

@@ -1,4 +1,4 @@
-export type ResolvedThemeId = 'light' | 'paper' | 'sage' | 'dark' | 'dusk' | 'navy';
+export type ResolvedThemeId = 'light' | 'paper' | 'sage' | 'orange' | 'dark' | 'dusk' | 'navy';
 export type ThemeMode = 'auto' | ResolvedThemeId;
 export type AppTab = 'home' | 'timetable' | 'messages' | 'notices' | 'portal' | 'settings';
 export type DayKey = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';

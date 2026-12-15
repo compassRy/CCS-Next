@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  CreditCard,
   ExternalLink,
   FileText,
   Mail,
@@ -215,30 +216,71 @@ export function HomeView({
 
   const nextCourse = nextCourseInfo?.course ?? null;
 
-  const countdown = useMemo<{
-    mins: number;
-    secs: number;
-    progressPct: number;
-  } | null>(() => {
-    if (!nextCourseInfo?.isToday) return null;
+  const { isBeforeClassStart, countdown } = useMemo<{
+    isBeforeClassStart: boolean;
+    countdown: {
+      mins: number;
+      secs: number;
+      progressPct: number;
+      isUrgent: boolean;
+    } | null;
+  }>(() => {
+    if (!nextCourseInfo?.isToday) return { isBeforeClassStart: false, countdown: null };
     const c = nextCourseInfo.course;
     const periodMeta = PERIOD_TIMES[c.period as 1 | 2 | 3 | 4 | 5 | 6];
     const startMin = parseClockMinutes(c.startTime || periodMeta?.start);
-    if (startMin === null) return null;
+    if (startMin === null) return { isBeforeClassStart: false, countdown: null };
 
     const startAt = new Date(now);
     startAt.setHours(Math.floor(startMin / 60), startMin % 60, 0, 0);
     const diffMs = startAt.getTime() - now.getTime();
+    if (diffMs <= 0) return { isBeforeClassStart: false, countdown: null };
+
     const windowMs = 15 * 60 * 1000;
-    if (diffMs <= 0 || diffMs > windowMs) return null;
+    if (diffMs > windowMs) {
+      return { isBeforeClassStart: true, countdown: null };
+    }
 
     const remainSec = Math.ceil(diffMs / 1000);
     return {
-      mins: Math.floor(remainSec / 60),
-      secs: remainSec % 60,
-      progressPct: Math.min(100, Math.max(0, ((windowMs - diffMs) / windowMs) * 100)),
+      isBeforeClassStart: true,
+      countdown: {
+        mins: Math.floor(remainSec / 60),
+        secs: remainSec % 60,
+        progressPct: Math.min(100, Math.max(0, ((windowMs - diffMs) / windowMs) * 100)),
+        isUrgent: remainSec < 180,
+      },
     };
   }, [nextCourseInfo, now]);
+
+  const cardTapStorageKey = nextCourse
+    ? `vibe-ccs-card-tap-v1:${todayIso}:${nextCourse.id}`
+    : '';
+  const [cardTappedMap, setCardTappedMap] = useState<Record<string, boolean>>({});
+  const isCardTapped = useMemo(() => {
+    if (!cardTapStorageKey) return false;
+    if (cardTapStorageKey in cardTappedMap) {
+      return Boolean(cardTappedMap[cardTapStorageKey]);
+    }
+    try {
+      return localStorage.getItem(cardTapStorageKey) === '1';
+    } catch {
+      return false;
+    }
+  }, [cardTapStorageKey, cardTappedMap]);
+
+  const toggleCardTapped = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!cardTapStorageKey) return;
+    const nextVal = !isCardTapped;
+    setCardTappedMap((prev) => ({ ...prev, [cardTapStorageKey]: nextVal }));
+    try {
+      if (nextVal) localStorage.setItem(cardTapStorageKey, '1');
+      else localStorage.removeItem(cardTapStorageKey);
+    } catch {
+      // Ignore storage errors
+    }
+  };
 
   useEffect(() => {
     const intervalMs = countdown ? 1_000 : 30_000;
@@ -397,7 +439,7 @@ export function HomeView({
                     style={{
                       fontSize: 12,
                       fontWeight: 600,
-                      color: 'var(--inverted-muted)',
+                      color: countdown.isUrgent ? '#ef4444' : 'var(--inverted-muted)',
                       display: 'inline-flex',
                       alignItems: 'center',
                       gap: 5,
@@ -413,6 +455,7 @@ export function HomeView({
                       fontWeight: 700,
                       letterSpacing: '-0.02em',
                       fontVariantNumeric: 'tabular-nums',
+                      color: countdown.isUrgent ? '#ef4444' : 'var(--inverted-ink)',
                     }}
                   >
                     あと {countdown.mins}分{String(countdown.secs).padStart(2, '0')}秒
@@ -422,7 +465,9 @@ export function HomeView({
                   style={{
                     height: 6,
                     borderRadius: 999,
-                    background: 'color-mix(in srgb, var(--inverted-ink) 18%, transparent)',
+                    background: countdown.isUrgent
+                      ? 'rgba(239, 68, 68, 0.24)'
+                      : 'color-mix(in srgb, var(--inverted-ink) 18%, transparent)',
                     overflow: 'hidden',
                   }}
                 >
@@ -431,11 +476,62 @@ export function HomeView({
                       height: '100%',
                       width: `${countdown.progressPct.toFixed(1)}%`,
                       borderRadius: 999,
-                      background: 'var(--inverted-ink)',
-                      transition: 'width 0.45s linear',
+                      background: countdown.isUrgent ? '#ef4444' : 'var(--inverted-ink)',
+                      transition: 'width 0.45s linear, background-color 0.25s ease',
                     }}
                   />
                 </div>
+              </div>
+            )}
+
+            {isBeforeClassStart && (
+              <div style={{ marginTop: 16 }}>
+                <button
+                  type="button"
+                  onClick={toggleCardTapped}
+                  style={{
+                    width: '100%',
+                    padding: '10px 14px',
+                    borderRadius: 12,
+                    border: isCardTapped
+                      ? '1px solid transparent'
+                      : '1px solid var(--inverted-border)',
+                    background: isCardTapped
+                      ? 'var(--inverted-ink)'
+                      : 'color-mix(in srgb, var(--inverted-ink) 10%, transparent)',
+                    color: isCardTapped ? 'var(--inverted-bg)' : 'var(--inverted-ink)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 10,
+                    fontSize: 13,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    transition: 'all 0.16s ease',
+                  }}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    <CreditCard size={15} />
+                    <span>{isCardTapped ? 'カードリーダー ピッ済み' : 'カードリーダー ピッした？'}</span>
+                  </span>
+                  <span
+                    style={{
+                      width: 20,
+                      height: 20,
+                      borderRadius: 6,
+                      border: isCardTapped
+                        ? '1.5px solid var(--inverted-bg)'
+                        : '1.5px solid var(--inverted-muted)',
+                      background: isCardTapped ? 'var(--inverted-bg)' : 'transparent',
+                      color: isCardTapped ? 'var(--inverted-ink)' : 'transparent',
+                      display: 'grid',
+                      placeItems: 'center',
+                      flexShrink: 0,
+                    }}
+                  >
+                    {isCardTapped && <Check size={12} strokeWidth={2.8} />}
+                  </span>
+                </button>
               </div>
             )}
 

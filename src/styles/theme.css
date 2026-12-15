@@ -1916,6 +1916,30 @@ a {
   --dot-grid: rgba(19, 37, 28, 0.07);
 }
 
+[data-palette='orange'] {
+  --bg: #fffaf5;
+  --bg-subtle: #fff3e6;
+  --bg-muted: #fde6cf;
+  --surface: #fffaf5;
+  --surface-elevated: #ffffff;
+  --surface-glass: rgba(255, 250, 245, 0.88);
+
+  --ink: #2c1506;
+  --ink-secondary: #7c4218;
+  --ink-muted: #a66a3e;
+  --ink-faint: #f3cba8;
+
+  --inverted-bg: #c2410c;
+  --inverted-surface: #ea580c;
+  --inverted-ink: #fffaf5;
+  --inverted-muted: #fed7aa;
+  --inverted-border: rgba(255, 250, 245, 0.24);
+
+  --border: rgba(194, 65, 12, 0.12);
+  --border-strong: rgba(194, 65, 12, 0.24);
+  --dot-grid: rgba(194, 65, 12, 0.08);
+}
+
 [data-palette='dusk'] {
   --bg: #120f0d;
   --bg-subtle: #181412;
