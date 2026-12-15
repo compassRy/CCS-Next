@@ -1,6 +1,7 @@
 import { Fragment } from 'react';
 import { motion } from 'framer-motion';
 import {
+  AlertTriangle,
   Clock,
   Download,
   ExternalLink,
@@ -139,11 +140,26 @@ export function MessageDetailContent({
                 {dateLabel}
               </span>
             )}
-            {status && (
-              <span className="tag" style={{ fontSize: 10, padding: '2px 8px' }}>
-                {status}
-              </span>
-            )}
+            {status &&
+              (/至急/.test(status) ? (
+                <span
+                  className="status-pill is-cancel"
+                  style={{
+                    fontSize: 10.5,
+                    padding: '2px 8px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
+                  }}
+                >
+                  <AlertTriangle size={11} />
+                  {status}
+                </span>
+              ) : (
+                <span className="tag" style={{ fontSize: 10, padding: '2px 8px' }}>
+                  {status}
+                </span>
+              ))}
           </div>
           <h3 style={{ margin: 0, fontSize: 18, fontWeight: 700, lineHeight: 1.4, wordBreak: 'break-word' }}>
             {subject}

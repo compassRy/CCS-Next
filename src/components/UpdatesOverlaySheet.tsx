@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Bell, Check, ChevronRight, FileText, Mail, X } from 'lucide-react';
+import { AlertTriangle, Bell, Check, ChevronRight, FileText, Mail, X } from 'lucide-react';
 import { BottomSheet } from './BottomSheet';
 import type { CcsMessageItem, NoticeItem } from '../types';
 
@@ -96,10 +96,26 @@ export function UpdatesOverlaySheet({
                               width: 7,
                               height: 7,
                               borderRadius: '50%',
-                              background: 'var(--ink)',
+                              background: /至急/.test(msg.statusText || '') ? '#dc2626' : 'var(--ink)',
                               flexShrink: 0,
                             }}
                           />
+                        )}
+                        {/至急/.test(msg.statusText || '') && (
+                          <span
+                            className="status-pill is-cancel"
+                            style={{
+                              fontSize: 10,
+                              padding: '1px 6px',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 3,
+                              flexShrink: 0,
+                            }}
+                          >
+                            <AlertTriangle size={9} />
+                            至急
+                          </span>
                         )}
                         <span className="tag" style={{ fontSize: 10, padding: '1px 7px' }}>
                           {msg.category}

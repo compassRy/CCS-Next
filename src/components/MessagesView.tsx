@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
+  AlertTriangle,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -290,6 +291,7 @@ export function MessagesView({
               <div className="home-group-card">
                 {filtered.map((msg, idx) => {
                   const isSelected = selectedMessageId === msg.id;
+                  const isUrgent = /至急/.test(msg.statusText || '');
                   const shortDate = msg.date.replace(/^20\d{2}\//, '');
                   return (
                     <div key={msg.id}>
@@ -300,7 +302,12 @@ export function MessagesView({
                         style={{
                           padding: '15px 16px',
                           alignItems: 'center',
-                          background: isSelected ? 'var(--bg-muted)' : undefined,
+                          background: isSelected
+                            ? 'var(--bg-muted)'
+                            : isUrgent
+                              ? 'rgba(220, 38, 38, 0.06)'
+                              : undefined,
+                          borderLeft: isUrgent ? '3px solid #dc2626' : undefined,
                         }}
                       >
                         <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -311,10 +318,26 @@ export function MessagesView({
                                   width: 7,
                                   height: 7,
                                   borderRadius: '50%',
-                                  background: 'var(--ink)',
+                                  background: isUrgent ? '#dc2626' : 'var(--ink)',
                                   flexShrink: 0,
                                 }}
                               />
+                            )}
+                            {isUrgent && (
+                              <span
+                                className="status-pill is-cancel"
+                                style={{
+                                  fontSize: 10,
+                                  padding: '1px 7px',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: 3,
+                                  flexShrink: 0,
+                                }}
+                              >
+                                <AlertTriangle size={10} />
+                                至急
+                              </span>
                             )}
                             <span
                               className={`tag ${msg.category === '授業連絡' ? 'tag-solid' : ''}`}

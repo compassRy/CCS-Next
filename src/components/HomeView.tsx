@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, animate, motion, useMotionValue } from 'framer-motion';
 import {
+  AlertTriangle,
   ArrowUpRight,
   Calendar,
   Check,
@@ -1211,11 +1212,14 @@ export function HomeView({
                     exit={{ opacity: 0, y: -4 }}
                     transition={{ duration: 0.16 }}
                   >
-                    {latestMessages.slice(0, 3).map((msg, idx) => (
+                    {latestMessages.slice(0, 3).map((msg, idx) => {
+                      const isUrgentMsg = /至急/.test(msg.statusText || '');
+                      return (
                       <div key={msg.id}>
                         <button
                           type="button"
                           className="home-row"
+                          style={isUrgentMsg ? { borderLeft: '3px solid #dc2626', background: 'rgba(220, 38, 38, 0.05)' } : undefined}
                           onClick={() => (onSelectMessage ? onSelectMessage(msg) : onJumpTab('messages'))}
                         >
                           <div style={{ flex: 1, minWidth: 0 }}>
@@ -1226,10 +1230,26 @@ export function HomeView({
                                     width: 7,
                                     height: 7,
                                     borderRadius: '50%',
-                                    background: 'var(--ink)',
+                                    background: isUrgentMsg ? '#dc2626' : 'var(--ink)',
                                     flexShrink: 0,
                                   }}
                                 />
+                              )}
+                              {isUrgentMsg && (
+                                <span
+                                  className="status-pill is-cancel"
+                                  style={{
+                                    fontSize: 10,
+                                    padding: '1px 6px',
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 3,
+                                    flexShrink: 0,
+                                  }}
+                                >
+                                  <AlertTriangle size={9} />
+                                  至急
+                                </span>
                               )}
                               <span style={{ fontSize: 12, color: 'var(--ink-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                 {msg.courseName || msg.sender}
@@ -1252,13 +1272,14 @@ export function HomeView({
                               {msg.subject}
                             </div>
                           </div>
-                          <Mail size={16} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
+                          <Mail size={16} color={isUrgentMsg ? '#dc2626' : 'var(--ink-muted)'} style={{ flexShrink: 0 }} />
                         </button>
                         {idx < Math.min(3, latestMessages.length) - 1 && (
                           <div className="hairline" style={{ margin: '0 18px', width: 'auto' }} />
                         )}
                       </div>
-                    ))}
+                      );
+                    })}
                   </motion.div>
                 )}
 
