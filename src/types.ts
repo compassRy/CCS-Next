@@ -1,5 +1,7 @@
-export type ResolvedThemeId = 'light' | 'paper' | 'sage' | 'orange' | 'dark' | 'dusk' | 'navy';
-export type ThemeMode = 'auto' | ResolvedThemeId;
+export type ThemeColorId = 'mono' | 'paper' | 'sage' | 'orange' | 'navy';
+export type ThemeAppearance = 'light' | 'dark' | 'auto';
+export type ResolvedThemeId = ThemeColorId;
+export type ThemeMode = 'auto' | 'light' | 'dark' | 'paper' | 'sage' | 'orange' | 'dusk' | 'navy';
 export type AppTab = 'home' | 'timetable' | 'messages' | 'notices' | 'portal' | 'settings';
 export type DayKey = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
 export type MessageFolder = 'all' | 'jugyou' | 'hitudoku' | 'soudan' | 'reply';

@@ -12,19 +12,21 @@ import {
   Sliders,
   Smartphone,
 } from 'lucide-react';
-import { THEME_OPTIONS } from '../utils/theme';
-import type { PortalPayload, ThemeMode } from '../types';
+import { THEME_APPEARANCE_OPTIONS, THEME_COLOR_OPTIONS } from '../utils/theme';
+import type { PortalPayload, ThemeAppearance, ThemeColorId } from '../types';
 
 interface SettingsViewProps {
   portal: PortalPayload;
-  theme: ThemeMode;
+  themeColor: ThemeColorId;
+  themeAppearance: ThemeAppearance;
   resolvedThemeLabel: string;
   autoPeriodLabel?: string;
   reducedMotion: boolean;
   isStandalone: boolean;
   canNativeInstall: boolean;
   installPromptDismissed: boolean;
-  onSelectTheme: (theme: ThemeMode) => void;
+  onSelectColor: (color: ThemeColorId) => void;
+  onSelectAppearance: (appearance: ThemeAppearance) => void;
   onToggleMotion: () => void;
   onOpenInstallGuide: () => void;
   onToggleInstallPromptAuto: () => void;
@@ -35,14 +37,16 @@ interface SettingsViewProps {
 
 export function SettingsView({
   portal,
-  theme,
+  themeColor,
+  themeAppearance,
   resolvedThemeLabel,
   autoPeriodLabel,
   reducedMotion,
   isStandalone,
   canNativeInstall,
   installPromptDismissed,
-  onSelectTheme,
+  onSelectColor,
+  onSelectAppearance,
   onToggleMotion,
   onOpenInstallGuide,
   onToggleInstallPromptAuto,
@@ -77,7 +81,7 @@ export function SettingsView({
                 <div style={{ textAlign: 'left' }}>
                   <div style={{ fontSize: 13.5, fontWeight: 600 }}>外観テーマ</div>
                   <div style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
-                    {theme === 'auto'
+                    {themeAppearance === 'auto'
                       ? `オート（${autoPeriodLabel || ''}・${resolvedThemeLabel}）`
                       : resolvedThemeLabel}
                   </div>
@@ -85,30 +89,56 @@ export function SettingsView({
               </div>
             </div>
 
+            {/* Color Picker */}
             <div className="theme-picker-grid">
-              {THEME_OPTIONS.map((opt) => {
-                const active = theme === opt.id;
+              {THEME_COLOR_OPTIONS.map((opt) => {
+                const active = themeColor === opt.id;
                 return (
                   <motion.button
                     key={opt.id}
                     type="button"
                     whileTap={{ scale: 0.97 }}
-                    onClick={() => onSelectTheme(opt.id)}
+                    onClick={() => onSelectColor(opt.id)}
                     className={`theme-option-btn ${active ? 'active' : ''}`}
                     aria-pressed={active}
                   >
-                    <span className="theme-swatch" style={{ background: opt.swatchBg }} />
+                    <span
+                      className="theme-swatch"
+                      style={{
+                        background: `linear-gradient(135deg, ${opt.swatchLight} 50%, ${opt.swatchDark} 50%)`,
+                      }}
+                    />
                     <span style={{ minWidth: 0, fontSize: 13, fontWeight: 700 }}>{opt.label}</span>
                   </motion.button>
                 );
               })}
             </div>
 
-            {theme === 'auto' && (
-              <div style={{ padding: '0 14px 12px', fontSize: 11, color: 'var(--ink-muted)', lineHeight: 1.6 }}>
-                朝: ペーパー / 昼: ライト / 夕: ダスク / 夜: ダーク
+            {/* Light / Dark / Auto Toggle */}
+            <div style={{ padding: '4px 12px 12px' }}>
+              <div className="segmented" style={{ width: '100%' }}>
+                {THEME_APPEARANCE_OPTIONS.map((opt) => {
+                  const active = themeAppearance === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => onSelectAppearance(opt.id)}
+                      className={`segmented-btn ${active ? 'active' : ''}`}
+                      style={{
+                        flex: 1,
+                        fontSize: 12.5,
+                        padding: '7px 8px',
+                        background: active ? 'var(--inverted-bg)' : undefined,
+                        color: active ? 'var(--inverted-ink)' : undefined,
+                      }}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
               </div>
-            )}
+            </div>
 
             <div className="hairline" style={{ margin: '0 12px', width: 'auto' }} />
 

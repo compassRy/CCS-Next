@@ -15,13 +15,18 @@ import {
 } from 'lucide-react';
 import { isDirectCcsSubmissionUrl, isMinutePaperUrl } from './utils/ccsLinks';
 import { isRecentNotificationDate } from './utils/dates';
-import { parseSavedTheme, resolveTheme } from './utils/theme';
+import {
+  parseSavedThemeAppearance,
+  parseSavedThemeColor,
+  resolveThemeConfig,
+} from './utils/theme';
 import {
   collectUnseenUpdates,
   getMessageUpdateKey,
   getNoticeUpdateKey,
   hideUpdatesOverlayToday,
   isUpdatesOverlayHiddenToday,
+  loadSeenUpdateKeys,
   markUpdatesAsSeen,
 } from './utils/updates';
 import { PERIOD_TIMES } from './data/scheduleMeta';
@@ -89,7 +94,8 @@ import type {
   NoticeItem,
   PortalPayload,
   PostbackAction,
-  ThemeMode,
+  ThemeAppearance,
+  ThemeColorId,
 } from './types';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -177,10 +183,20 @@ function normalizeLivePayload(raw: Record<string, unknown>): PortalPayload {
 }
 
 export function App() {
-  const [theme, setTheme] = useState<ThemeMode>(() =>
-    parseSavedTheme(localStorage.getItem('ccs-mono-theme'))
+  const [themeColor, setThemeColor] = useState<ThemeColorId>(() =>
+    parseSavedThemeColor(
+      localStorage.getItem('ccs-mono-theme-color'),
+      localStorage.getItem('ccs-mono-theme')
+    )
+  );
+  const [themeAppearance, setThemeAppearance] = useState<ThemeAppearance>(() =>
+    parseSavedThemeAppearance(
+      localStorage.getItem('ccs-mono-theme-appearance'),
+      localStorage.getItem('ccs-mono-theme')
+    )
   );
   const [themeTick, setThemeTick] = useState(0);
+  const [seenKeysVersion, setSeenKeysVersion] = useState(0);
   const [reducedMotion, setReducedMotion] = useState<boolean>(() => {
     return localStorage.getItem('ccs-mono-motion') === 'calm';
   });
@@ -317,32 +333,32 @@ export function App() {
     return () => clearTimeout(t);
   }, [toast]);
 
-  // Sync theme attribute & mobile browser theme-color
-  // Sync theme attributes & mobile browser theme-color (supports time-based Auto mode)
+  // Sync theme attributes & mobile browser theme-color (supports Light/Dark/Auto per color)
   const resolvedTheme = useMemo(
-    () => resolveTheme(theme),
-    [theme, themeTick] // eslint-disable-line react-hooks/exhaustive-deps
+    () => resolveThemeConfig(themeColor, themeAppearance),
+    [themeColor, themeAppearance, themeTick] // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   useEffect(() => {
-    if (theme !== 'auto') return;
+    if (themeAppearance !== 'auto') return;
     const id = window.setInterval(() => setThemeTick((n) => n + 1), 60_000);
     return () => window.clearInterval(id);
-  }, [theme]);
+  }, [themeAppearance]);
 
   const handleToggleTheme = useCallback(() => {
-    setTheme(resolvedTheme.polarity === 'light' ? 'dark' : 'light');
+    setThemeAppearance(resolvedTheme.polarity === 'light' ? 'dark' : 'light');
   }, [resolvedTheme.polarity]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', resolvedTheme.polarity);
-    document.documentElement.setAttribute('data-palette', resolvedTheme.resolved);
-    localStorage.setItem('ccs-mono-theme', theme);
+    document.documentElement.setAttribute('data-palette', resolvedTheme.color);
+    localStorage.setItem('ccs-mono-theme-color', themeColor);
+    localStorage.setItem('ccs-mono-theme-appearance', themeAppearance);
     const metaTheme = document.getElementById('meta-theme-color');
     const metaApple = document.getElementById('meta-apple-status');
     if (metaTheme) metaTheme.setAttribute('content', resolvedTheme.metaColor);
     if (metaApple) metaApple.setAttribute('content', resolvedTheme.polarity === 'dark' ? 'black-translucent' : 'default');
-  }, [theme, resolvedTheme]);
+  }, [themeColor, themeAppearance, resolvedTheme]);
 
   useEffect(() => {
     localStorage.setItem('ccs-mono-motion', reducedMotion ? 'calm' : 'dynamic');
@@ -719,6 +735,7 @@ export function App() {
 
   const handleSelectMessage = (msg: CcsMessageItem) => {
     markUpdatesAsSeen([getMessageUpdateKey(msg)], portal?.profile.loginId);
+    setSeenKeysVersion((v) => v + 1);
     const inlineOnDesktop = isDesktop && activeTab === 'messages';
     setSelectedMessagePreview(msg);
     if (!msg.url) {
@@ -730,6 +747,7 @@ export function App() {
 
   const handleSelectNotice = (notice: NoticeItem) => {
     markUpdatesAsSeen([getNoticeUpdateKey(notice)], portal?.profile.loginId);
+    setSeenKeysVersion((v) => v + 1);
     if (portal?.mode === 'live' && notice.url && /TP10011\.aspx|TP10121\.aspx/i.test(notice.url)) {
       const preview: CcsMessageItem = {
         id: notice.id,
@@ -1017,6 +1035,7 @@ export function App() {
         hideUpdatesOverlayToday(portal?.profile.loginId);
       }
       markUpdatesAsSeen(unseenUpdates.keys, portal?.profile.loginId);
+      setSeenKeysVersion((v) => v + 1);
       setUpdatesOverlayOpen(false);
     },
     [unseenUpdates.keys, portal?.profile.loginId]
@@ -1028,6 +1047,7 @@ export function App() {
         hideUpdatesOverlayToday(portal?.profile.loginId);
       }
       markUpdatesAsSeen(unseenUpdates.keys, portal?.profile.loginId);
+      setSeenKeysVersion((v) => v + 1);
       setUpdatesOverlayOpen(false);
       handleSelectMessage(msg);
     },
@@ -1040,31 +1060,38 @@ export function App() {
         hideUpdatesOverlayToday(portal?.profile.loginId);
       }
       markUpdatesAsSeen(unseenUpdates.keys, portal?.profile.loginId);
+      setSeenKeysVersion((v) => v + 1);
       setUpdatesOverlayOpen(false);
       handleSelectNotice(notice);
     },
     [unseenUpdates.keys, portal?.profile.loginId] // eslint-disable-line react-hooks/exhaustive-deps
   );
 
+  const seenUpdateKeys = useMemo(
+    () => loadSeenUpdateKeys(portal?.profile.loginId).keys,
+    [portal?.profile.loginId, seenKeysVersion]
+  );
+
+  const isUnseenRecentMessage = (m: CcsMessageItem) =>
+    isRecentNotificationDate(m.date, 3) && !seenUpdateKeys.has(getMessageUpdateKey(m));
+  const isUnseenRecentNotice = (n: NoticeItem) =>
+    isRecentNotificationDate(n.date, 3) && !seenUpdateKeys.has(getNoticeUpdateKey(n));
+
   const latestMessages = allMessagesData ? allMessagesData.messages : [];
-  const recentMessageCount = latestMessages.filter((m) => isRecentNotificationDate(m.date, 3)).length;
+  const recentMessageCount = latestMessages.filter(isUnseenRecentMessage).length;
   const recentNoticeCount = portal
-    ? portal.notices.filter((n) => isRecentNotificationDate(n.date, 3)).length
+    ? portal.notices.filter(isUnseenRecentNotice).length
     : 0;
   const recentFolderCounts = {
     all: recentMessageCount,
     jugyou: latestMessages.filter(
-      (m) => m.category === '授業連絡' && isRecentNotificationDate(m.date, 3)
+      (m) => m.category === '授業連絡' && isUnseenRecentMessage(m)
     ).length,
     hitudoku: latestMessages.filter(
-      (m) => m.category === '必読情報' && isRecentNotificationDate(m.date, 3)
+      (m) => m.category === '必読情報' && isUnseenRecentMessage(m)
     ).length,
-    soudan: (messagesCache['soudan:1']?.messages || []).filter((m) =>
-      isRecentNotificationDate(m.date, 3)
-    ).length,
-    reply: (messagesCache['reply:1']?.messages || []).filter((m) =>
-      isRecentNotificationDate(m.date, 3)
-    ).length,
+    soudan: (messagesCache['soudan:1']?.messages || []).filter(isUnseenRecentMessage).length,
+    reply: (messagesCache['reply:1']?.messages || []).filter(isUnseenRecentMessage).length,
   };
 
   const navTabs: { id: AppTab; label: string; icon: typeof Home; hasBadge?: boolean; badgeCount?: number }[] = [
@@ -1462,14 +1489,16 @@ export function App() {
                         >
                           <SettingsView
                             portal={portal}
-                            theme={theme}
+                            themeColor={themeColor}
+                            themeAppearance={themeAppearance}
                             resolvedThemeLabel={resolvedTheme.label}
                             autoPeriodLabel={resolvedTheme.periodLabel}
                             reducedMotion={reducedMotion}
                             isStandalone={isStandalone}
                             canNativeInstall={Boolean(deferredInstallPrompt)}
                             installPromptDismissed={installDismissedPermanent}
-                            onSelectTheme={setTheme}
+                            onSelectColor={setThemeColor}
+                            onSelectAppearance={setThemeAppearance}
                             onToggleMotion={() => setReducedMotion((v) => !v)}
                             onOpenInstallGuide={() => setInstallSheetOpen(true)}
                             onToggleInstallPromptAuto={handleToggleInstallPromptAuto}

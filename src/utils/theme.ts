@@ -1,142 +1,154 @@
-import type { ResolvedThemeId, ThemeMode } from '../types';
+import type { ThemeAppearance, ThemeColorId } from '../types';
 
-export interface ThemeMeta {
-  id: ThemeMode;
+export interface ThemeColorMeta {
+  id: ThemeColorId;
   label: string;
-  description: string;
-  polarity: 'light' | 'dark' | 'auto';
-  swatchBg: string;
-  swatchInk: string;
-  metaColor?: string;
+  swatchLight: string;
+  swatchDark: string;
+  metaLight: string;
+  metaDark: string;
 }
 
-export const THEME_OPTIONS: ThemeMeta[] = [
+export const THEME_COLOR_OPTIONS: ThemeColorMeta[] = [
   {
-    id: 'auto',
-    label: 'オート',
-    description: '時間帯で自動切替',
-    polarity: 'auto',
-    swatchBg: 'linear-gradient(135deg, #faf7f2 50%, #171412 50%)',
-    swatchInk: '#09090b',
-  },
-  {
-    id: 'light',
-    label: 'ライト',
-    description: '白基調のモノクロ',
-    polarity: 'light',
-    swatchBg: '#ffffff',
-    swatchInk: '#09090b',
-    metaColor: '#ffffff',
+    id: 'mono',
+    label: 'モノクロ',
+    swatchLight: '#ffffff',
+    swatchDark: '#09090b',
+    metaLight: '#ffffff',
+    metaDark: '#050506',
   },
   {
     id: 'paper',
     label: 'ペーパー',
-    description: '温かみのある生成り',
-    polarity: 'light',
-    swatchBg: '#f7f3eb',
-    swatchInk: '#1c1917',
-    metaColor: '#fdfbf7',
+    swatchLight: '#f7f3eb',
+    swatchDark: '#241e1a',
+    metaLight: '#fdfbf7',
+    metaDark: '#120f0d',
   },
   {
     id: 'sage',
     label: 'セージ',
-    description: '落ち着いた薄緑',
-    polarity: 'light',
-    swatchBg: '#e2ece5',
-    swatchInk: '#13251c',
-    metaColor: '#f7faf8',
+    swatchLight: '#dbeae0',
+    swatchDark: '#152a1f',
+    metaLight: '#f7faf8',
+    metaDark: '#09120d',
   },
   {
     id: 'orange',
     label: 'オレンジ',
-    description: '温かみのあるオレンジ基調',
-    polarity: 'light',
-    swatchBg: '#ea580c',
-    swatchInk: '#fffaf5',
-    metaColor: '#fffaf5',
-  },
-  {
-    id: 'dark',
-    label: 'ダーク',
-    description: '黒基調のモノクロ',
-    polarity: 'dark',
-    swatchBg: '#09090b',
-    swatchInk: '#fafafa',
-    metaColor: '#050506',
-  },
-  {
-    id: 'dusk',
-    label: 'ダスク',
-    description: '夕暮れのウォームダーク',
-    polarity: 'dark',
-    swatchBg: '#241e1a',
-    swatchInk: '#f6efe6',
-    metaColor: '#120f0d',
+    swatchLight: '#fb923c',
+    swatchDark: '#c2410c',
+    metaLight: '#fffaf5',
+    metaDark: '#160d06',
   },
   {
     id: 'navy',
-    label: 'ミッドナイト',
-    description: '深いネイビーダーク',
-    polarity: 'dark',
-    swatchBg: '#151f33',
-    swatchInk: '#f1f5f9',
-    metaColor: '#070c17',
+    label: 'ネイビー',
+    swatchLight: '#dbeafe',
+    swatchDark: '#151f33',
+    metaLight: '#f4f7fc',
+    metaDark: '#070c17',
   },
 ];
 
-const VALID_THEME_IDS = new Set<string>(THEME_OPTIONS.map((t) => t.id));
+export const THEME_APPEARANCE_OPTIONS: { id: ThemeAppearance; label: string }[] = [
+  { id: 'light', label: 'ライト' },
+  { id: 'dark', label: 'ダーク' },
+  { id: 'auto', label: 'オート' },
+];
 
-export function parseSavedTheme(raw: string | null): ThemeMode {
-  if (raw && VALID_THEME_IDS.has(raw)) {
-    return raw as ThemeMode;
+const VALID_COLORS = new Set<string>(THEME_COLOR_OPTIONS.map((c) => c.id));
+const VALID_APPEARANCES = new Set<string>(['light', 'dark', 'auto']);
+
+export function parseSavedThemeColor(
+  savedColor: string | null,
+  legacyTheme?: string | null
+): ThemeColorId {
+  if (savedColor && VALID_COLORS.has(savedColor)) {
+    return savedColor as ThemeColorId;
   }
-  return 'light';
+  switch (legacyTheme) {
+    case 'paper':
+    case 'dusk':
+      return 'paper';
+    case 'sage':
+      return 'sage';
+    case 'orange':
+      return 'orange';
+    case 'navy':
+      return 'navy';
+    default:
+      return 'mono';
+  }
 }
 
-export function resolveThemeByTime(now: Date = new Date()): {
-  resolved: ResolvedThemeId;
+export function parseSavedThemeAppearance(
+  savedAppearance: string | null,
+  legacyTheme?: string | null
+): ThemeAppearance {
+  if (savedAppearance && VALID_APPEARANCES.has(savedAppearance)) {
+    return savedAppearance as ThemeAppearance;
+  }
+  switch (legacyTheme) {
+    case 'dark':
+    case 'dusk':
+    case 'navy':
+      return 'dark';
+    case 'auto':
+      return 'auto';
+    default:
+      return 'light';
+  }
+}
+
+export function resolvePolarityByTime(now: Date = new Date()): {
+  polarity: 'light' | 'dark';
   periodLabel: string;
 } {
   const hour = now.getHours();
-  if (hour >= 5 && hour < 11) return { resolved: 'paper', periodLabel: '朝' };
-  if (hour >= 11 && hour < 17) return { resolved: 'light', periodLabel: '昼' };
-  if (hour >= 17 && hour < 21) return { resolved: 'dusk', periodLabel: '夕方' };
-  return { resolved: 'dark', periodLabel: '夜' };
+  if (hour >= 5 && hour < 17) {
+    return { polarity: 'light', periodLabel: hour < 11 ? '朝' : '昼' };
+  }
+  return { polarity: 'dark', periodLabel: hour < 21 ? '夕方' : '夜' };
 }
 
 export interface ResolvedTheme {
-  resolved: ResolvedThemeId;
+  color: ThemeColorId;
   polarity: 'light' | 'dark';
   metaColor: string;
   label: string;
   periodLabel?: string;
 }
 
-export function resolveTheme(mode: ThemeMode, now: Date = new Date()): ResolvedTheme {
-  if (mode === 'auto') {
-    const { resolved, periodLabel } = resolveThemeByTime(now);
-    const meta = THEME_OPTIONS.find((t) => t.id === resolved)!;
-    return {
-      resolved,
-      polarity: meta.polarity === 'dark' ? 'dark' : 'light',
-      metaColor: meta.metaColor || '#ffffff',
-      label: meta.label,
-      periodLabel,
-    };
+export function resolveThemeConfig(
+  color: ThemeColorId,
+  appearance: ThemeAppearance,
+  now: Date = new Date()
+): ResolvedTheme {
+  const meta =
+    THEME_COLOR_OPTIONS.find((t) => t.id === color) || THEME_COLOR_OPTIONS[0];
+  let polarity: 'light' | 'dark';
+  let periodLabel: string | undefined;
+  if (appearance === 'auto') {
+    const byTime = resolvePolarityByTime(now);
+    polarity = byTime.polarity;
+    periodLabel = byTime.periodLabel;
+  } else {
+    polarity = appearance;
   }
-  const meta = THEME_OPTIONS.find((t) => t.id === mode) || THEME_OPTIONS[1];
   return {
-    resolved: mode as ResolvedThemeId,
-    polarity: meta.polarity === 'dark' ? 'dark' : 'light',
-    metaColor: meta.metaColor || '#ffffff',
-    label: meta.label,
+    color: meta.id,
+    polarity,
+    metaColor: polarity === 'dark' ? meta.metaDark : meta.metaLight,
+    label: `${meta.label}（${polarity === 'dark' ? 'ダーク' : 'ライト'}）`,
+    periodLabel,
   };
 }
 
 export function getTimeGreeting(now: Date = new Date()): string {
   const hour = now.getHours();
   if (hour >= 5 && hour < 11) return 'おはようございます';
-  if (hour >= 11 && hour < 17) return 'こんにちは';
-  if (hour >= 17 && hour < 22) return 'こんばんは';
-  return 'おつかれさまです';
+  if (hour >= 11 && hour < 18) return 'こんにちは';
+  return 'こんばんは';
 }
