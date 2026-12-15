@@ -98,12 +98,7 @@ export function SettingsView({
                     aria-pressed={active}
                   >
                     <span className="theme-swatch" style={{ background: opt.swatchBg }} />
-                    <span style={{ minWidth: 0 }}>
-                      <span style={{ display: 'block', fontSize: 13, fontWeight: 700 }}>{opt.label}</span>
-                      <span style={{ display: 'block', fontSize: 10.5, color: 'var(--ink-muted)' }}>
-                        {opt.description}
-                      </span>
-                    </span>
+                    <span style={{ minWidth: 0, fontSize: 13, fontWeight: 700 }}>{opt.label}</span>
                   </motion.button>
                 );
               })}
