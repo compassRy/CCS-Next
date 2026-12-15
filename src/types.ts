@@ -210,36 +210,54 @@ export interface MinutePaperFormData {
   errorMessage?: string | null;
 }
 
-export interface CcsFolderTreeItem {
-  label: string;
-  url: string;
-  active: boolean;
-  kind: 'ccs' | 'manabi';
-}
-
-export interface CcsFolderItem {
-  id: string;
-  kind: 'folder' | 'file' | 'link';
+export interface CreditsCategoryItem {
   name: string;
-  size?: string;
-  updatedAt?: string;
-  description?: string;
-  url: string;
-  downloadUrl?: string | null;
-  checkboxName?: string | null;
-  seqNo?: string | null;
+  required: number | null;
+  earned: number;
+  inProgress: number;
+  shortage: number;
+  freeElective: number | null;
+  isTotal: boolean;
 }
 
-export interface CcsFolderData {
+export interface CreditsUnacquiredItem {
+  category: string;
+  title: string;
+  credits: number | null;
+  year: string;
+}
+
+export interface CreditsGpaRow {
+  year: string;
+  s: number;
+  a: number;
+  b: number;
+  c: number;
+  d: number;
+  gpa: string;
+  pr: string;
+}
+
+export interface CreditsGradeRecord {
+  id: string;
+  title: string;
+  grade: string;
+  credits: number;
+  instructor: string;
+  term: string;
+  category: string;
+  attendance: string;
+}
+
+export interface CreditsGradesData {
   url: string;
-  capacityText: string;
-  capacityPercent: number;
-  trees: CcsFolderTreeItem[];
-  breadcrumbs: { label: string; url: string | null }[];
-  addFileUrl: string | null;
-  addFolderUrl: string | null;
-  addLinkUrl: string | null;
-  items: CcsFolderItem[];
+  remainingText: string;
+  remoteText: string;
+  gpaTotal: CreditsGpaRow | null;
+  gpaRows: CreditsGpaRow[];
+  categories: CreditsCategoryItem[];
+  unacquiredRequired: CreditsUnacquiredItem[];
+  records: CreditsGradeRecord[];
 }
 
 export interface NoticeItem {

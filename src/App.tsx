@@ -67,20 +67,20 @@ const UpdatesOverlaySheet = lazy(() =>
 const MinutePaperSheet = lazy(() =>
   import('./components/MinutePaperSheet').then((m) => ({ default: m.MinutePaperSheet }))
 );
-const CcsFolderSheet = lazy(() =>
-  import('./components/CcsFolderSheet').then((m) => ({ default: m.CcsFolderSheet }))
+const CreditsSheet = lazy(() =>
+  import('./components/CreditsSheet').then((m) => ({ default: m.CreditsSheet }))
 );
 import type {
   AppTab,
   CalendarEventItem,
   CalendarMonthData,
-  CcsFolderData,
   CcsMessageDetail,
   CcsMessageItem,
   CcsMessageListData,
   CleanDocument,
   CourseDetailData,
   CourseItem,
+  CreditsGradesData,
   DayKey,
   MenuLinkItem,
   MessageFolder,
@@ -219,10 +219,10 @@ export function App() {
   const [minutePaperLoading, setMinutePaperLoading] = useState(false);
   const [minutePaperForm, setMinutePaperForm] = useState<MinutePaperFormData | null>(null);
   const [minutePaperError, setMinutePaperError] = useState<string | null>(null);
-  const [ccsFolderOpen, setCcsFolderOpen] = useState(false);
-  const [ccsFolderLoading, setCcsFolderLoading] = useState(false);
-  const [ccsFolderData, setCcsFolderData] = useState<CcsFolderData | null>(null);
-  const [ccsFolderError, setCcsFolderError] = useState<string | null>(null);
+  const [creditsOpen, setCreditsOpen] = useState(false);
+  const [creditsLoading, setCreditsLoading] = useState(false);
+  const [creditsData, setCreditsData] = useState<CreditsGradesData | null>(null);
+  const [creditsError, setCreditsError] = useState<string | null>(null);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [updatesOverlayOpen, setUpdatesOverlayOpen] = useState(false);
   const [unseenUpdates, setUnseenUpdates] = useState<{
@@ -815,24 +815,24 @@ export function App() {
     }
   };
 
-  const openCcsFolder = async (targetUrl?: string | null) => {
-    setCcsFolderOpen(true);
-    setCcsFolderLoading(true);
-    setCcsFolderError(null);
+  const openCreditsSheet = async (targetUrl?: string | null) => {
+    setCreditsOpen(true);
+    setCreditsLoading(true);
+    setCreditsError(null);
     try {
       const qs = targetUrl ? `?url=${encodeURIComponent(targetUrl)}` : '';
-      const res = await fetch(`/api/folder${qs}`, { credentials: 'same-origin' });
+      const res = await fetch(`/api/credits${qs}`, { credentials: 'same-origin' });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.ok || !data.folder) {
-        throw new Error(data.error || 'CCSフォルダの読み込みに失敗しました。');
+      if (!res.ok || !data.ok || !data.data) {
+        throw new Error(data.error || '単位・成績情報の読み込みに失敗しました。');
       }
-      setCcsFolderData(data.folder as CcsFolderData);
+      setCreditsData(data.data as CreditsGradesData);
     } catch (err) {
-      setCcsFolderError(
-        err instanceof Error ? err.message : 'CCSフォルダの読み込みに失敗しました。'
+      setCreditsError(
+        err instanceof Error ? err.message : '単位・成績情報の読み込みに失敗しました。'
       );
     } finally {
-      setCcsFolderLoading(false);
+      setCreditsLoading(false);
     }
   };
 
@@ -841,11 +841,6 @@ export function App() {
     postback?: PostbackAction | null
   ) => {
     if (!portal) return;
-    if (!postback && url && /TP15001\.aspx/i.test(url)) {
-      setReaderOpen(false);
-      void openCcsFolder(url);
-      return;
-    }
     if (!postback && url && isMinutePaperUrl(url)) {
       setReaderOpen(false);
       void openMinutePaper(url);
@@ -899,23 +894,11 @@ export function App() {
 
   const handleOpenMenuLink = (item: MenuLinkItem) => {
     const targetUrl = item.url || '';
-    if (/TP19001\.aspx/i.test(targetUrl) || /カレンダー|スケジュール|行事/i.test(item.label)) {
-      setTimetableModeOverride('calendar');
-      setActiveTab('timetable');
-      void loadCalendar(calendarYm);
+    if (/KJ10008\.aspx/i.test(targetUrl) || /履修歴|成績/.test(item.label)) {
+      void openCreditsSheet(targetUrl || undefined);
       return;
     }
-    if (/TP10001\.aspx|TP10002\.aspx|TP10003\.aspx/i.test(targetUrl) || /^(?:連絡BOX|CCSメッセージ|メッセージ)$/.test(item.label)) {
-      if (/TP10002\.aspx/i.test(targetUrl)) setMessageFolder('soudan');
-      else if (/TP10003\.aspx/i.test(targetUrl)) setMessageFolder('reply');
-      else if (/jugyou=1/i.test(targetUrl)) setMessageFolder('jugyou');
-      else if (/hitudoku=1/i.test(targetUrl)) setMessageFolder('hitudoku');
-      else setMessageFolder('all');
-      setMessagePage(1);
-      setActiveTab('messages');
-      return;
-    }
-    if (targetUrl && isDirectCcsSubmissionUrl(targetUrl, item.label)) {
+    if (targetUrl) {
       window.open(targetUrl, '_blank', 'noopener,noreferrer');
       return;
     }
@@ -1460,6 +1443,7 @@ export function App() {
                           <PortalView
                             portal={portal}
                             onOpenMenuLink={handleOpenMenuLink}
+                            onOpenCredits={() => void openCreditsSheet()}
                             onOpenCurrentLiveDoc={() => {
                               if (portal.cleanDocument) {
                                 setReaderHistory([portal.cleanDocument]);
@@ -1583,19 +1567,14 @@ export function App() {
                 />
               )}
 
-              {ccsFolderOpen && (
-                <CcsFolderSheet
-                  open={ccsFolderOpen}
-                  loading={ccsFolderLoading}
-                  folder={ccsFolderData}
-                  error={ccsFolderError}
-                  onClose={() => setCcsFolderOpen(false)}
-                  onNavigate={(url) => void openCcsFolder(url)}
-                  onRefresh={() => void openCcsFolder(ccsFolderData?.url)}
-                  onUpdated={(updated, msg) => {
-                    setCcsFolderData(updated);
-                    showToast(msg);
-                  }}
+              {creditsOpen && (
+                <CreditsSheet
+                  open={creditsOpen}
+                  loading={creditsLoading}
+                  data={creditsData}
+                  error={creditsError}
+                  onClose={() => setCreditsOpen(false)}
+                  onRefresh={() => void openCreditsSheet(creditsData?.url)}
                 />
               )}
 

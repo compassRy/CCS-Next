@@ -5,8 +5,8 @@ import {
   applyAlertsToCourses,
   extractCoursesFromHtml,
   parseCalendarPage,
-  parseCcsFolderPage,
   parseCourseDetailPage,
+  parseCreditsGradesPage,
   parseMessageDetailPage,
   parseMessagesListPage,
   parseMinutePaperPage,
@@ -1224,61 +1224,37 @@ test('parsePortalPage excludes student bulletin and ranking tabs from official B
   assert.equal(parsed.notices[0].title, '定期試験時間割掲示');
 });
 
-test('parseCcsFolderPage extracts capacity, trees, breadcrumbs, edit links, and items', () => {
+test('parseCreditsGradesPage extracts category credits, GPA, unacquired required courses, and records', () => {
   const html = `
-    <div id="ctl00_ContentMain_ctlFolderCapacity_ctlPanel">
-      <p>現在100.00MBのうち1.20MB(1.2%)を使用しています。</p>
-      <div class="gauge_box"><span class="value">1.2%</span></div>
-    </div>
-    <div id="ctl00_ContentMain_ctlFolderTree_ctlPanel">
-      <ul>
-        <li class="dir ccs_folder current"><a href="TP15001.aspx?ccsfl_kb=1">CCSフォルダ</a></li>
-        <li class="dir manabi_folder"><a href="TP15001.aspx?ccsfl_kb=5">30G0138_学生</a></li>
-      </ul>
-    </div>
-    <div id="ctl00_ContentMain_ctlBreadcrumb_ctlPanel">
-      <ul><li><a href="TP15001.aspx">フォルダ一覧</a></li><li><span class="current">CCSフォルダ</span></li></ul>
-    </div>
-    <div id="ctl00_ContentMain_ctlEditNavigation">
-      <a href="TP15012.aspx?mode=add&amp;ccsfl_kb=1">ファイルを追加</a>
-      <a href="TP15011.aspx?mode=add&amp;ccsfl_kb=1">フォルダを作成</a>
-      <a href="TP15013.aspx?mode=add&amp;ccsfl_kb=1">リンクURLを作成</a>
-    </div>
-    <div id="ctl00_ContentMain_ctlFiles">
-      <ul class="flex-list">
-        <li class="flex-row flex-row-header">
-          <div class="flex-item dsp_name"><div class="flex-cell-title">名前<a href="TP15001.aspx?sort=dsp_name"></a></div></div>
-        </li>
-        <li class="flex-row odd">
-          <div class="flex-item is_selected">
-            <div class="flex-cell-value">
-              <input type="checkbox" name="ctl00$ContentMain$ctlFiles$ctl02$ctlCheckBox" />
-              <input type="hidden" name="ctl00$ContentMain$ctlFiles$ctl02$ctlSeqNo" value="525870" />
-              <input type="hidden" name="ctl00$ContentMain$ctlFiles$ctl02$ctlIsDirectory" value="0" />
-            </div>
-          </div>
-          <div class="flex-item dsp_name">
-            <div class="flex-cell-title">名前<a href="TP15001.aspx?sort=dsp_name"></a></div>
-            <div class="flex-cell-value"><a class="file" href="https://ccs2.ngu.ac.jp/CCS2/WebSite/Storage/?key=abc&amp;download=1">report.pdf</a></div>
-          </div>
-          <div class="flex-item file_size"><div class="flex-cell-value">120KB</div></div>
-          <div class="flex-item edit_datetime"><div class="flex-cell-value">2026/12/15 14:00</div></div>
-        </li>
-      </ul>
-    </div>
+    <table id="ctl00_ContentMain_ctlGridRisyuTani">
+      <tr><th></th><th>卒業要件単位数</th><th>修得済単位数</th><th>履修中単位数</th><th>不足単位数</th><th>自由選択扱単位数</th></tr>
+      <tr><td>ス／キリスト</td><td>4</td><td>2</td><td>2</td><td>0</td><td>-</td></tr>
+      <tr><td>合計</td><td>124</td><td>24</td><td>22</td><td>78</td><td>0</td></tr>
+    </table>
+    <table id="ctl00_ContentMain_ctlGridMisyutoku">
+      <tr><th>科目分類</th><th>科目名</th><th>単位</th><th>年次</th></tr>
+      <tr><td>演習科目</td><td>専門基礎演習</td><td>4</td><td>2</td></tr>
+    </table>
+    <table id="ctl00_ContentMain_ctlGridHyoka">
+      <tr><th>年度/成績:</th><th>S</th><th>A</th><th>B</th><th>C</th><th>D</th><th>GPA</th><th>P.R</th></tr>
+      <tr><td>合計</td><td>3</td><td>2</td><td>7</td><td>0</td><td>0</td><td>2.64</td><td>1</td></tr>
+    </table>
+    <table class="data_list vertical">
+      <tr><th>残り修得単位数</th><td>卒業まであと100単位です。</td></tr>
+    </table>
+    <table class="data_list horizontal">
+      <tr><th>科目</th><th>成績</th><th>単位</th><th>担当者</th><th>期間</th><th>分類</th><th>出席</th></tr>
+      <tr><td>キリスト教概説１</td><td>Ｓ</td><td>2</td><td>澤村雅史</td><td>春Ａ</td><td>ス／キリスト</td><td>13/15</td></tr>
+    </table>
   `;
-  const parsed = parseCcsFolderPage(html, 'https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Top/TP15001.aspx');
-  assert.equal(parsed.capacityPercent, 1.2);
-  assert.equal(parsed.trees.length, 2);
-  assert.equal(parsed.trees[0].active, true);
-  assert.equal(parsed.trees[1].kind, 'manabi');
-  assert.ok(parsed.addFileUrl?.includes('TP15012.aspx'));
-  assert.ok(parsed.addFolderUrl?.includes('TP15011.aspx'));
-  assert.ok(parsed.addLinkUrl?.includes('TP15013.aspx'));
-  assert.equal(parsed.items.length, 1);
-  assert.equal(parsed.items[0].kind, 'file');
-  assert.equal(parsed.items[0].name, 'report.pdf');
-  assert.equal(parsed.items[0].size, '120KB');
-  assert.equal(parsed.items[0].downloadUrl, 'https://ccs2.ngu.ac.jp/CCS2/WebSite/Storage/?key=abc&download=1');
-  assert.equal(parsed.items[0].checkboxName, 'ctl00$ContentMain$ctlFiles$ctl02$ctlCheckBox');
+  const parsed = parseCreditsGradesPage(html);
+  assert.equal(parsed.categories.length, 2);
+  assert.equal(parsed.categories[0].name, 'ス／キリスト');
+  assert.equal(parsed.categories[0].earned, 2);
+  assert.equal(parsed.unacquiredRequired.length, 1);
+  assert.equal(parsed.unacquiredRequired[0].title, '専門基礎演習');
+  assert.equal(parsed.gpaTotal?.gpa, '2.64');
+  assert.equal(parsed.remainingText, '卒業まであと100単位です。');
+  assert.equal(parsed.records.length, 1);
+  assert.equal(parsed.records[0].grade, 'Ｓ');
 });

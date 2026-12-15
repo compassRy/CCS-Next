@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
+  Award,
   ChevronRight,
+  ExternalLink,
   FileCode2,
 } from 'lucide-react';
 import { getYearProgress, type YearProgressMode } from '../utils/yearProgress';
@@ -11,12 +13,14 @@ interface PortalViewProps {
   portal: PortalPayload;
   onOpenMenuLink: (item: MenuLinkItem) => void;
   onOpenCurrentLiveDoc: () => void;
+  onOpenCredits?: () => void;
 }
 
 export function PortalView({
   portal,
   onOpenMenuLink,
   onOpenCurrentLiveDoc,
+  onOpenCredits,
 }: PortalViewProps) {
   const groupedMenus = useMemo(() => {
     const map = new Map<string, MenuLinkItem[]>();
@@ -234,34 +238,90 @@ export function PortalView({
         </div>
       </div>
 
-      {/* Live Document Reader Button when available */}
-      {portal.cleanDocument && (
-        <motion.button
-          type="button"
-          whileTap={{ scale: 0.985 }}
-          onClick={onOpenCurrentLiveDoc}
-          className="hero-card dot-surface-inverted"
-          style={{
-            padding: '16px 18px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            textAlign: 'left',
-            width: '100%',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <FileCode2 size={18} />
-            <div>
-              <div style={{ fontSize: 13, fontWeight: 700 }}>CCS トップページを開く</div>
-              <div style={{ fontSize: 11, color: 'var(--inverted-muted)', marginTop: 2 }}>
-                ポータル本文をこのまま表示
+      {/* Quick Credits & Grades Button + Official CCS Top Link */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        {portal.mode === 'live' && onOpenCredits && (
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.985 }}
+            onClick={onOpenCredits}
+            className="hero-card dot-surface-inverted"
+            style={{
+              padding: '16px 18px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              textAlign: 'left',
+              width: '100%',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <Award size={18} />
+              <div>
+                <div style={{ fontSize: 13.5, fontWeight: 700 }}>単位・成績の詳細を見る</div>
+                <div style={{ fontSize: 11, color: 'var(--inverted-muted)', marginTop: 2 }}>
+                  分野別単位・GPA・未修得必修を整理して表示
+                </div>
               </div>
             </div>
-          </div>
-          <ChevronRight size={16} />
-        </motion.button>
-      )}
+            <ChevronRight size={16} />
+          </motion.button>
+        )}
+
+        {portal.pageUrl && portal.mode === 'live' ? (
+          <a
+            href={portal.pageUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="card card-interactive"
+            style={{
+              padding: '14px 18px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              textAlign: 'left',
+              width: '100%',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <FileCode2 size={17} />
+              <div>
+                <div style={{ fontSize: 13, fontWeight: 700 }}>本家 CCS トップページを開く</div>
+                <div style={{ fontSize: 11, color: 'var(--ink-muted)', marginTop: 2 }}>
+                  公式CCS2サイトをブラウザで開く
+                </div>
+              </div>
+            </div>
+            <ExternalLink size={15} color="var(--ink-muted)" />
+          </a>
+        ) : portal.cleanDocument ? (
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.985 }}
+            onClick={onOpenCurrentLiveDoc}
+            className="hero-card dot-surface-inverted"
+            style={{
+              padding: '16px 18px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              textAlign: 'left',
+              width: '100%',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <FileCode2 size={18} />
+              <div>
+                <div style={{ fontSize: 13, fontWeight: 700 }}>CCS トップページを開く</div>
+                <div style={{ fontSize: 11, color: 'var(--inverted-muted)', marginTop: 2 }}>
+                  ポータル本文をこのまま表示
+                </div>
+              </div>
+            </div>
+            <ChevronRight size={16} />
+          </motion.button>
+        ) : null}
+      </div>
 
       {/* Grouped CCS Portal Menu Links in Responsive 2-Column Grid */}
       {groupedMenus.length > 0 ? (
@@ -276,38 +336,46 @@ export function PortalView({
               </div>
 
               <div className="card" style={{ padding: 6 }}>
-                {items.map((item, idx) => (
-                  <div key={item.id}>
-                    <motion.button
-                      type="button"
-                      whileTap={{ scale: 0.985 }}
-                      onClick={() => onOpenMenuLink(item)}
-                      style={{
-                        width: '100%',
-                        padding: '13px 12px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: 12,
-                        textAlign: 'left',
-                        borderRadius: 12,
-                      }}
-                    >
-                      <div style={{ minWidth: 0 }}>
-                        <div style={{ fontSize: 13.5, fontWeight: 600 }}>{item.label}</div>
-                        {item.description && (
-                          <div style={{ fontSize: 11, color: 'var(--ink-muted)', marginTop: 2 }}>
-                            {item.description}
-                          </div>
+                {items.map((item, idx) => {
+                  const isCredits =
+                    /KJ10008\.aspx/i.test(item.url || '') || /履修歴|成績/.test(item.label);
+                  return (
+                    <div key={item.id}>
+                      <motion.button
+                        type="button"
+                        whileTap={{ scale: 0.985 }}
+                        onClick={() => onOpenMenuLink(item)}
+                        style={{
+                          width: '100%',
+                          padding: '13px 12px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 12,
+                          textAlign: 'left',
+                          borderRadius: 12,
+                        }}
+                      >
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontSize: 13.5, fontWeight: 600 }}>{item.label}</div>
+                          {item.description && (
+                            <div style={{ fontSize: 11, color: 'var(--ink-muted)', marginTop: 2 }}>
+                              {item.description}
+                            </div>
+                          )}
+                        </div>
+                        {isCredits ? (
+                          <ChevronRight size={15} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
+                        ) : (
+                          <ExternalLink size={14} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
                         )}
-                      </div>
-                      <ChevronRight size={15} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
-                    </motion.button>
-                    {idx < items.length - 1 && (
-                      <div className="hairline" style={{ margin: '0 12px', width: 'auto' }} />
-                    )}
-                  </div>
-                ))}
+                      </motion.button>
+                      {idx < items.length - 1 && (
+                        <div className="hairline" style={{ margin: '0 12px', width: 'auto' }} />
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </section>
           ))}
