@@ -57,6 +57,7 @@ interface HomeViewProps {
   skippedEntries?: SkippedClassEntry[];
   tuitionSettings?: TuitionSettings;
   onToggleSkippedCourse?: (course: CourseItem, dateIso: string, dayClassCount: number) => void;
+  onSetSkippedCoursesForDate?: (courses: CourseItem[], dateIso: string, skipAll: boolean) => void;
 }
 
 const stagger = {
@@ -116,6 +117,7 @@ export function HomeView({
   skippedEntries = [],
   tuitionSettings,
   onToggleSkippedCourse,
+  onSetSkippedCoursesForDate,
 }: HomeViewProps) {
   const [now, setNow] = useState(() => new Date());
 
@@ -173,14 +175,25 @@ export function HomeView({
     [portal.courses, activeDayKey]
   );
 
+  const skippableCourses = useMemo(
+    () => displayCourses.filter((c) => c.status !== 'cancelled'),
+    [displayCourses]
+  );
+
   const activeDayClassCount = useMemo(() => {
-    const active = displayCourses.filter((c) => c.status !== 'cancelled').length;
-    return Math.max(1, active || displayCourses.length);
-  }, [displayCourses]);
+    return Math.max(1, skippableCourses.length || displayCourses.length);
+  }, [skippableCourses.length, displayCourses.length]);
 
   const skippedKeySet = useMemo(
     () => new Set(skippedEntries.map((entry) => entry.key)),
     [skippedEntries]
+  );
+
+  const allDaySkipped = useMemo(
+    () =>
+      skippableCourses.length > 0 &&
+      skippableCourses.every((c) => skippedKeySet.has(buildSkippedEntryKey(activeDateIso, c.id))),
+    [skippableCourses, skippedKeySet, activeDateIso]
   );
 
   const activeTuitionCost = useMemo(() => {
@@ -979,6 +992,65 @@ export function HomeView({
                 </motion.div>
               </motion.div>
             </div>
+
+            {skippableCourses.length > 0 && onSetSkippedCoursesForDate && (
+              <label
+                data-no-ptr
+                style={{
+                  marginTop: 10,
+                  padding: '11px 16px',
+                  borderRadius: 16,
+                  border: allDaySkipped
+                    ? '1px solid rgba(239, 68, 68, 0.45)'
+                    : '1px solid var(--border)',
+                  background: allDaySkipped
+                    ? 'rgba(239, 68, 68, 0.08)'
+                    : 'var(--surface)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 12,
+                  cursor: 'pointer',
+                  userSelect: 'none',
+                }}
+              >
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                  <input
+                    type="checkbox"
+                    checked={allDaySkipped}
+                    onChange={(e) =>
+                      onSetSkippedCoursesForDate(skippableCourses, activeDateIso, e.target.checked)
+                    }
+                    style={{
+                      width: 16,
+                      height: 16,
+                      margin: 0,
+                      accentColor: '#ef4444',
+                      cursor: 'pointer',
+                      flexShrink: 0,
+                    }}
+                  />
+                  <span style={{ fontSize: 13.5, fontWeight: 700, color: allDaySkipped ? '#ef4444' : 'var(--ink)' }}>
+                    セルフ全休
+                  </span>
+                  <span style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>
+                    （この日の全{skippableCourses.length}コマを飛ぶ）
+                  </span>
+                </span>
+
+                <span
+                  className="mono"
+                  style={{
+                    fontSize: 12.5,
+                    fontWeight: 700,
+                    color: allDaySkipped ? '#ef4444' : 'var(--ink-muted)',
+                    flexShrink: 0,
+                  }}
+                >
+                  {formatNegativeYen(activeTuitionCost * skippableCourses.length)}
+                </span>
+              </label>
+            )}
           </motion.section>
         )}
       </div>

@@ -745,6 +745,43 @@ export function App() {
     [portal?.profile.loginId]
   );
 
+  const handleSetSkippedCoursesForDate = useCallback(
+    (courses: CourseItem[], dateIso: string, skipAll: boolean) => {
+      if (courses.length === 0) return;
+      const loginId = portal?.profile.loginId;
+      const dayClassCount = Math.max(1, courses.length);
+      const targetKeys = new Set(courses.map((c) => buildSkippedEntryKey(dateIso, c.id)));
+      setSkippedEntries((prev) => {
+        let next: SkippedClassEntry[];
+        if (skipAll) {
+          const existingKeys = new Set(prev.map((item) => item.key));
+          const nowIso = new Date().toISOString();
+          const additions: SkippedClassEntry[] = [];
+          for (const course of courses) {
+            const key = buildSkippedEntryKey(dateIso, course.id);
+            if (!existingKeys.has(key)) {
+              additions.push({
+                key,
+                date: dateIso,
+                courseId: course.id,
+                courseTitle: course.title,
+                period: course.period,
+                dayClassCount,
+                recordedAt: nowIso,
+              });
+            }
+          }
+          next = [...prev, ...additions];
+        } else {
+          next = prev.filter((item) => !targetKeys.has(item.key));
+        }
+        saveSkippedEntries(next, loginId);
+        return next;
+      });
+    },
+    [portal?.profile.loginId]
+  );
+
   const handleUpdateTuitionSettings = useCallback(
     (next: TuitionSettings) => {
       setTuitionSettings(next);
@@ -1550,6 +1587,7 @@ export function App() {
                             skippedEntries={skippedEntries}
                             tuitionSettings={tuitionSettings}
                             onToggleSkippedCourse={handleToggleSkippedCourse}
+                            onSetSkippedCoursesForDate={handleSetSkippedCoursesForDate}
                           />
                         </motion.div>
                       ) : activeTab === 'timetable' ? (
