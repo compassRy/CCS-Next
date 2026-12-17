@@ -1133,7 +1133,7 @@ function parsePeriodNumber(text) {
 }
 
 const ROOM_PATTERN =
-  /(?:曙|翼|希|クライン|チャペル|体育|実習|演習|講義|教室|PC|日比野|大宝|館\s*\d*|[A-Z]?\d{3,4}[A-Z]?号?室?)/;
+  /(?:曙|翼|希|泉|言|恵|想|創|クライン|チャペル|体育|実習|演習|講義|教室|PC|日比野|大宝|館\s*\d*|[A-Z]?\d{3,4}[A-Z]?号?室?)/;
 
 function isEmptyCourseText(text) {
   const t = cleanText(text);
@@ -1144,9 +1144,10 @@ function isEmptyCourseText(text) {
 }
 
 function inferCampus(room) {
-  if (/希|大宝|たいほう/.test(room)) return 'たいほう';
-  if (/日比野|ひびの/.test(room)) return 'ひびの';
-  if (/しろとり|曙|翼|クライン|チャペル/.test(room)) return 'しろとり';
+  if (/瀬戸|希望館|嗣業|愛隣|万有|同朋|六合|思星/.test(room)) return '瀬戸';
+  if (/たいほう|大宝|言|恵|想|メアリー|GLOBAL\s*LINKS|R-LABO|^大\d/i.test(room)) return 'たいほう';
+  if (/日比野|ひびの|創/.test(room)) return 'ひびの';
+  if (/しろとり|白鳥|曙|翼|希|泉|クライン|チャペル/.test(room)) return 'しろとり';
   return '名古屋キャンパス';
 }
 

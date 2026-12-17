@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vibe-ccs-v12';
+const CACHE_NAME = 'vibe-ccs-v13';
 const STATIC_ASSETS = ['/', '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/icon-512.png'];
 
 self.addEventListener('install', (event) => {

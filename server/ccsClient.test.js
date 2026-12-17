@@ -66,7 +66,27 @@ test('extractCoursesFromHtml parses standard weekly grid with <br>, rowspan, roo
 
   const fri2 = courses.find((c) => c.day === 'fri' && c.period === 2);
   assert.ok(fri2);
-  assert.equal(fri2.campus, 'たいほう');
+  assert.equal(fri2.campus, 'しろとり');
+});
+
+test('extractCoursesFromHtml infers NGU campus accurately for Shirotori, Taiho, Hibino, and Seto buildings', () => {
+  const html = `
+    <table>
+      <tr><th>曜日</th><th>1限</th><th>2限</th><th>3限</th><th>4限</th></tr>
+      <tr>
+        <th>月</th>
+        <td>論理学<br/>先生A<br/>希701</td>
+        <td>英語<br/>先生B<br/>言201</td>
+        <td>会計学<br/>先生C<br/>創301</td>
+        <td>スポーツ実習<br/>先生D<br/>希望館101</td>
+      </tr>
+    </table>
+  `;
+  const courses = extractCoursesFromHtml(html, BASE_URL);
+  assert.equal(courses.find((c) => c.period === 1)?.campus, 'しろとり');
+  assert.equal(courses.find((c) => c.period === 2)?.campus, 'たいほう');
+  assert.equal(courses.find((c) => c.period === 3)?.campus, 'ひびの');
+  assert.equal(courses.find((c) => c.period === 4)?.campus, '瀬戸');
 });
 
 test('extractCoursesFromHtml parses transposed timetable grid', () => {

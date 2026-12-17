@@ -185,7 +185,13 @@ function normalizeLivePayload(raw: Record<string, unknown>): PortalPayload {
       inProgressCredits: profile.inProgressCredits,
       requiredCredits: profile.requiredCredits,
     },
-    courses: Array.isArray(raw.courses) ? (raw.courses as PortalPayload['courses']) : [],
+    courses: Array.isArray(raw.courses)
+      ? (raw.courses as PortalPayload['courses']).map((c) =>
+          c && /希/.test(c.room || '') && !/希望館/.test(c.room || '') && c.campus === 'たいほう'
+            ? { ...c, campus: 'しろとり' }
+            : c
+        )
+      : [],
     alerts: Array.isArray(raw.alerts) ? (raw.alerts as PortalPayload['alerts']) : [],
     notices: Array.isArray(raw.notices) ? (raw.notices as PortalPayload['notices']) : [],
     assignments: Array.isArray(raw.assignments) ? (raw.assignments as PortalPayload['assignments']) : [],
