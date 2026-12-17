@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useAnimationControls } from 'framer-motion';
 import {
   ArrowRight,
   Eye,
@@ -46,14 +46,21 @@ export function LoginScreen({
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [shakeCount, setShakeCount] = useState(0);
+  const shakeControls = useAnimationControls();
+
+  const triggerShake = () => {
+    void shakeControls.start({
+      x: [0, -7, 7, -5, 5, 0],
+      transition: { duration: 0.35 },
+    });
+  };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
     if (!loginId.trim() || !password) {
       setError('ログインIDとパスワードを入力してください。');
-      setShakeCount((c) => c + 1);
+      triggerShake();
       return;
     }
     setLoading(true);
@@ -62,7 +69,7 @@ export function LoginScreen({
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'ログインに失敗しました。';
       setError(msg);
-      setShakeCount((c) => c + 1);
+      triggerShake();
     } finally {
       setLoading(false);
     }
@@ -168,15 +175,13 @@ export function LoginScreen({
           </div>
         </motion.div>
 
-        <motion.form
-          key={shakeCount}
-          variants={itemVariants}
-          animate={shakeCount > 0 ? { x: [0, -7, 7, -5, 5, 0] } : undefined}
-          transition={{ duration: 0.35 }}
-          onSubmit={handleSubmit}
-          className="card"
-          style={{ display: 'flex', flexDirection: 'column', gap: 16, padding: 20 }}
-        >
+        <motion.div variants={itemVariants}>
+          <motion.form
+            animate={shakeControls}
+            onSubmit={handleSubmit}
+            className="card"
+            style={{ display: 'flex', flexDirection: 'column', gap: 16, padding: 20 }}
+          >
           <div className="field-group">
             <label htmlFor="ccs-login-id" className="field-label">
               Login ID / 学籍番号
@@ -273,7 +278,8 @@ export function LoginScreen({
               </>
             )}
           </motion.button>
-        </motion.form>
+          </motion.form>
+        </motion.div>
 
         {/* Security Note & Official Recovery Links */}
         <motion.div variants={itemVariants} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
