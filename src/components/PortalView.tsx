@@ -7,47 +7,40 @@ import {
   ExternalLink,
   FileCode2,
   QrCode,
-  RotateCcw,
-  Trash2,
 } from 'lucide-react';
 import {
   NGU_FACULTY_PRESETS,
   TUITION_BASIS_DAYS,
+  calculateAttendanceLosses,
   formatNegativeYen,
-  getClassTuitionCost,
   getDailyTuition,
   getFacultyPreset,
   type NguFacultyId,
-  type SkippedClassEntry,
   type TuitionSettings,
 } from '../utils/skippedTuition';
 import { getYearProgress, type YearProgressMode } from '../utils/yearProgress';
-import type { MenuLinkItem, PortalPayload } from '../types';
+import type { CourseDetailData, MenuLinkItem, PortalPayload } from '../types';
 
 interface PortalViewProps {
   portal: PortalPayload;
+  courseDetailCache?: Record<string, CourseDetailData>;
   onOpenMenuLink: (item: MenuLinkItem) => void;
   onOpenCurrentLiveDoc: () => void;
   onOpenCredits?: () => void;
   onOpenShare?: () => void;
-  skippedEntries?: SkippedClassEntry[];
   tuitionSettings?: TuitionSettings;
   onUpdateTuitionSettings?: (next: TuitionSettings) => void;
-  onRemoveSkippedEntry?: (key: string) => void;
-  onResetSkippedEntries?: () => void;
 }
 
 export function PortalView({
   portal,
+  courseDetailCache = {},
   onOpenMenuLink,
   onOpenCurrentLiveDoc,
   onOpenCredits,
   onOpenShare,
-  skippedEntries = [],
   tuitionSettings = { facultyId: 'liberal' },
   onUpdateTuitionSettings,
-  onRemoveSkippedEntry,
-  onResetSkippedEntries,
 }: PortalViewProps) {
   const groupedMenus = useMemo(() => {
     const map = new Map<string, MenuLinkItem[]>();
@@ -66,21 +59,18 @@ export function PortalView({
   const activeFacultyPreset = getFacultyPreset(tuitionSettings.facultyId);
   const dailyTuition = getDailyTuition(activeFacultyPreset.annualTuition);
 
-  const entryLosses = useMemo(() => {
-    return skippedEntries.map((entry) => ({
-      ...entry,
-      cost: getClassTuitionCost(activeFacultyPreset.annualTuition, entry.dayClassCount),
-    }));
-  }, [skippedEntries, activeFacultyPreset.annualTuition]);
-
-  const totalWastedYen = useMemo(
-    () => entryLosses.reduce((sum, item) => sum + item.cost, 0),
-    [entryLosses]
-  );
-
-  const sortedEntryLosses = useMemo(
-    () => [...entryLosses].sort((a, b) => (b.recordedAt || b.date).localeCompare(a.recordedAt || a.date)),
-    [entryLosses]
+  const {
+    items: absenceLosses,
+    totalAbsentCount,
+    totalWastedYen,
+  } = useMemo(
+    () =>
+      calculateAttendanceLosses(
+        portal.courses,
+        courseDetailCache,
+        activeFacultyPreset.annualTuition
+      ),
+    [portal.courses, courseDetailCache, activeFacultyPreset.annualTuition]
   );
 
   const earned = portal.profile.earnedCredits ?? 0;
@@ -299,7 +289,7 @@ export function PortalView({
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <span className="year-meter-title">無駄にした学費</span>
               <span className="tag mono" style={{ fontSize: 10.5, padding: '2px 8px' }}>
-                {skippedEntries.length}コマ
+                {totalAbsentCount}回欠席
               </span>
             </div>
             <span
@@ -318,8 +308,8 @@ export function PortalView({
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
             <span style={{ fontSize: 12, color: 'var(--ink-secondary)' }}>
               {totalWastedYen > 0
-                ? `${skippedEntries.length}回授業を飛んで ${formatNegativeYen(totalWastedYen)} 無駄にしました`
-                : 'まだ授業を飛ばしていません（ホームでチェックすると加算されます）'}
+                ? `欠席 ${totalAbsentCount}回分で ${formatNegativeYen(totalWastedYen)} 無駄にしました`
+                : '欠席している授業はありません（自動で集計されます）'}
             </span>
             <button
               type="button"
@@ -384,27 +374,14 @@ export function PortalView({
                 </div>
               )}
 
-              {sortedEntryLosses.length > 0 && (
+              {absenceLosses.length > 0 && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingTop: 6, borderTop: '1px solid var(--border)' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-secondary)' }}>
-                      飛んだ履歴 ({sortedEntryLosses.length}件)
-                    </span>
-                    {onResetSkippedEntries && (
-                      <button
-                        type="button"
-                        onClick={onResetSkippedEntries}
-                        className="tag"
-                        style={{ fontSize: 10.5, padding: '2px 8px', color: 'var(--ink-secondary)' }}
-                      >
-                        <RotateCcw size={10} />
-                        <span>すべてリセット</span>
-                      </button>
-                    )}
+                  <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-secondary)' }}>
+                    欠席科目一覧 ({absenceLosses.length}科目 / 計{totalAbsentCount}回)
                   </div>
 
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 180, overflowY: 'auto' }}>
-                    {sortedEntryLosses.map((item) => (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 200, overflowY: 'auto' }}>
+                    {absenceLosses.map((item) => (
                       <div
                         key={item.key}
                         style={{
@@ -413,7 +390,7 @@ export function PortalView({
                           justifyContent: 'space-between',
                           gap: 8,
                           fontSize: 12,
-                          padding: '6px 8px',
+                          padding: '7px 10px',
                           borderRadius: 10,
                           background: 'var(--surface)',
                           border: '1px solid var(--border)',
@@ -424,23 +401,13 @@ export function PortalView({
                             {item.courseTitle}
                           </div>
                           <div className="mono" style={{ fontSize: 10.5, color: 'var(--ink-muted)' }}>
-                            {item.date} · {item.period}限 (当日{item.dayClassCount}コマ)
+                            {item.dayLabel}曜 (1日{item.dayClassCount}コマ) · 欠席{item.absentCount}回
+                            {item.absentDates.length > 0 ? ` (${item.absentDates.join(', ')})` : ''}
                           </div>
                         </div>
                         <span className="mono" style={{ fontWeight: 700, color: '#ef4444', flexShrink: 0 }}>
-                          {formatNegativeYen(item.cost)}
+                          {formatNegativeYen(item.totalLoss)}
                         </span>
-                        {onRemoveSkippedEntry && (
-                          <button
-                            type="button"
-                            onClick={() => onRemoveSkippedEntry(item.key)}
-                            className="icon-btn"
-                            style={{ width: 24, height: 24 }}
-                            aria-label={`${item.courseTitle}の記録を削除`}
-                          >
-                            <Trash2 size={12} />
-                          </button>
-                        )}
                       </div>
                     ))}
                   </div>

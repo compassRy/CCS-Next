@@ -16,12 +16,8 @@ import {
 } from 'lucide-react';
 import { isDirectCcsSubmissionUrl, isSyllabusUrl } from './utils/ccsLinks';
 import {
-  buildSkippedEntryKey,
-  loadSkippedEntries,
   loadTuitionSettings,
-  saveSkippedEntries,
   saveTuitionSettings,
-  type SkippedClassEntry,
   type TuitionSettings,
 } from './utils/skippedTuition';
 import { usePullToRefresh } from './utils/usePullToRefresh';
@@ -256,9 +252,6 @@ export function App() {
   const [syllabusLoading, setSyllabusLoading] = useState(false);
   const [syllabusError, setSyllabusError] = useState<string | null>(null);
   const [syllabusCache, setSyllabusCache] = useState<Record<string, SyllabusData>>({});
-  const [skippedEntries, setSkippedEntries] = useState<SkippedClassEntry[]>(() =>
-    loadSkippedEntries(portal?.profile.loginId)
-  );
   const [tuitionSettings, setTuitionSettings] = useState<TuitionSettings>(() =>
     loadTuitionSettings(portal?.profile.loginId, portal?.profile.department)
   );
@@ -272,6 +265,7 @@ export function App() {
     keys: string[];
   }>({ messages: [], notices: [], keys: [] });
   const updatesCheckedRef = useRef(false);
+  const prefetchedAbsenceUrlsRef = useRef<Set<string>>(new Set());
   const mainContentRef = useRef<HTMLElement | null>(null);
   const [isDesktop, setIsDesktop] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.matchMedia('(min-width: 1024px)').matches : false
@@ -616,6 +610,7 @@ export function App() {
     }
     setActiveCourse(null);
     setCourseDetailCache({});
+    prefetchedAbsenceUrlsRef.current.clear();
     setSyllabusCache({});
     setSyllabusOpen(false);
     setCalendarCache({});
@@ -640,6 +635,7 @@ export function App() {
     setPortal(null);
     setActiveCourse(null);
     setCourseDetailCache({});
+    prefetchedAbsenceUrlsRef.current.clear();
     setSyllabusCache({});
     setSyllabusOpen(false);
     setSelectedNotice(null);
@@ -667,6 +663,7 @@ export function App() {
       setPortal(normalized);
       saveCachedPortal(normalized);
       setCourseDetailCache({});
+      prefetchedAbsenceUrlsRef.current.clear();
       setSyllabusCache({});
       setCalendarCache({});
       void loadCalendar(calendarYm, { force: true, silent: true });
@@ -714,73 +711,48 @@ export function App() {
   });
 
   useEffect(() => {
-    setSkippedEntries(loadSkippedEntries(portal?.profile.loginId));
     setTuitionSettings(loadTuitionSettings(portal?.profile.loginId, portal?.profile.department));
+    prefetchedAbsenceUrlsRef.current.clear();
   }, [portal?.profile.loginId, portal?.profile.department]);
 
-  const handleToggleSkippedCourse = useCallback(
-    (course: CourseItem, dateIso: string, dayClassCount: number) => {
-      const key = buildSkippedEntryKey(dateIso, course.id);
-      const loginId = portal?.profile.loginId;
-      setSkippedEntries((prev) => {
-        const exists = prev.some((item) => item.key === key);
-        const next = exists
-          ? prev.filter((item) => item.key !== key)
-          : [
-              ...prev,
-              {
-                key,
-                date: dateIso,
-                courseId: course.id,
-                courseTitle: course.title,
-                period: course.period,
-                dayClassCount: Math.max(1, dayClassCount),
-                recordedAt: new Date().toISOString(),
-              },
-            ];
-        saveSkippedEntries(next, loginId);
-        return next;
-      });
-    },
-    [portal?.profile.loginId]
-  );
+  useEffect(() => {
+    if (activeTab !== 'portal' || portal?.mode !== 'live') return;
+    const candidates = Array.from(
+      new Set(
+        portal.courses
+          .filter(
+            (c) =>
+              Boolean(c.url) &&
+              c.totalSessions > c.attendedCount &&
+              !courseDetailCache[c.url!] &&
+              !prefetchedAbsenceUrlsRef.current.has(c.url!)
+          )
+          .map((c) => c.url!)
+      )
+    );
+    if (candidates.length === 0) return;
 
-  const handleSetSkippedCoursesForDate = useCallback(
-    (courses: CourseItem[], dateIso: string, skipAll: boolean) => {
-      if (courses.length === 0) return;
-      const loginId = portal?.profile.loginId;
-      const dayClassCount = Math.max(1, courses.length);
-      const targetKeys = new Set(courses.map((c) => buildSkippedEntryKey(dateIso, c.id)));
-      setSkippedEntries((prev) => {
-        let next: SkippedClassEntry[];
-        if (skipAll) {
-          const existingKeys = new Set(prev.map((item) => item.key));
-          const nowIso = new Date().toISOString();
-          const additions: SkippedClassEntry[] = [];
-          for (const course of courses) {
-            const key = buildSkippedEntryKey(dateIso, course.id);
-            if (!existingKeys.has(key)) {
-              additions.push({
-                key,
-                date: dateIso,
-                courseId: course.id,
-                courseTitle: course.title,
-                period: course.period,
-                dayClassCount,
-                recordedAt: nowIso,
-              });
-            }
+    let cancelled = false;
+    void Promise.all(
+      candidates.map(async (url) => {
+        prefetchedAbsenceUrlsRef.current.add(url);
+        try {
+          const res = await fetch(`/api/courses/detail?url=${encodeURIComponent(url)}`);
+          const json = await res.json().catch(() => ({}));
+          if (!cancelled && res.ok && json.detail) {
+            setCourseDetailCache((prev) =>
+              prev[url] ? prev : { ...prev, [url]: json.detail as CourseDetailData }
+            );
           }
-          next = [...prev, ...additions];
-        } else {
-          next = prev.filter((item) => !targetKeys.has(item.key));
+        } catch {
+          // Keep fallback totalSessions - attendedCount if silent detail fetch fails
         }
-        saveSkippedEntries(next, loginId);
-        return next;
-      });
-    },
-    [portal?.profile.loginId]
-  );
+      })
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, portal?.mode, portal?.courses, courseDetailCache]);
 
   const handleUpdateTuitionSettings = useCallback(
     (next: TuitionSettings) => {
@@ -789,23 +761,6 @@ export function App() {
     },
     [portal?.profile.loginId]
   );
-
-  const handleRemoveSkippedEntry = useCallback(
-    (key: string) => {
-      const loginId = portal?.profile.loginId;
-      setSkippedEntries((prev) => {
-        const next = prev.filter((item) => item.key !== key);
-        saveSkippedEntries(next, loginId);
-        return next;
-      });
-    },
-    [portal?.profile.loginId]
-  );
-
-  const handleResetSkippedEntries = useCallback(() => {
-    setSkippedEntries([]);
-    saveSkippedEntries([], portal?.profile.loginId);
-  }, [portal?.profile.loginId]);
 
   const handleToggleAssignment = (id: string) => {
     setPortal((prev) => {
@@ -1584,10 +1539,6 @@ export function App() {
                               void loadCalendar(calendarYm);
                             }}
                             onOpenLiveLink={handleOpenLiveLink}
-                            skippedEntries={skippedEntries}
-                            tuitionSettings={tuitionSettings}
-                            onToggleSkippedCourse={handleToggleSkippedCourse}
-                            onSetSkippedCoursesForDate={handleSetSkippedCoursesForDate}
                           />
                         </motion.div>
                       ) : activeTab === 'timetable' ? (
@@ -1690,14 +1641,12 @@ export function App() {
                         >
                           <PortalView
                             portal={portal}
+                            courseDetailCache={courseDetailCache}
                             onOpenMenuLink={handleOpenMenuLink}
                             onOpenCredits={() => void openCreditsSheet()}
                             onOpenShare={() => setShareOpen(true)}
-                            skippedEntries={skippedEntries}
                             tuitionSettings={tuitionSettings}
                             onUpdateTuitionSettings={handleUpdateTuitionSettings}
-                            onRemoveSkippedEntry={handleRemoveSkippedEntry}
-                            onResetSkippedEntries={handleResetSkippedEntries}
                             onOpenCurrentLiveDoc={() => {
                               if (portal.cleanDocument) {
                                 setReaderHistory([portal.cleanDocument]);

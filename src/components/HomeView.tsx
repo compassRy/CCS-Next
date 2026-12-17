@@ -18,14 +18,6 @@ import {
 import { PERIOD_TIMES } from '../data/scheduleMeta';
 import { isDirectCcsSubmissionUrl } from '../utils/ccsLinks';
 import { isRecentNotificationDate } from '../utils/dates';
-import {
-  buildSkippedEntryKey,
-  formatNegativeYen,
-  getClassTuitionCost,
-  getFacultyPreset,
-  type SkippedClassEntry,
-  type TuitionSettings,
-} from '../utils/skippedTuition';
 import { getTimeGreeting } from '../utils/theme';
 import type {
   AppTab,
@@ -54,10 +46,6 @@ interface HomeViewProps {
   onJumpTab: (tab: AppTab) => void;
   onOpenCalendar?: () => void;
   onOpenLiveLink: (url?: string | null, postback?: { eventTarget: string; eventArgument: string } | null) => void;
-  skippedEntries?: SkippedClassEntry[];
-  tuitionSettings?: TuitionSettings;
-  onToggleSkippedCourse?: (course: CourseItem, dateIso: string, dayClassCount: number) => void;
-  onSetSkippedCoursesForDate?: (courses: CourseItem[], dateIso: string, skipAll: boolean) => void;
 }
 
 const stagger = {
@@ -114,10 +102,6 @@ export function HomeView({
   onJumpTab,
   onOpenCalendar,
   onOpenLiveLink,
-  skippedEntries = [],
-  tuitionSettings,
-  onToggleSkippedCourse,
-  onSetSkippedCoursesForDate,
 }: HomeViewProps) {
   const [now, setNow] = useState(() => new Date());
 
@@ -161,11 +145,6 @@ export function HomeView({
 
   const activeWeekdayIdx = (baseWeekdayIdx + ((timetableDayOffset % 7) + 7)) % 7;
   const activeDayKey = DAY_KEYS_BY_WEEKDAY[activeWeekdayIdx];
-  const activeDate = useMemo(
-    () => new Date(now.getFullYear(), now.getMonth(), now.getDate() + timetableDayOffset),
-    [now, timetableDayOffset]
-  );
-  const activeDateIso = `${activeDate.getFullYear()}-${String(activeDate.getMonth() + 1).padStart(2, '0')}-${String(activeDate.getDate()).padStart(2, '0')}`;
 
   const displayCourses = useMemo(
     () =>
@@ -174,32 +153,6 @@ export function HomeView({
         .sort((a, b) => a.period - b.period),
     [portal.courses, activeDayKey]
   );
-
-  const skippableCourses = useMemo(
-    () => displayCourses.filter((c) => c.status !== 'cancelled'),
-    [displayCourses]
-  );
-
-  const activeDayClassCount = useMemo(() => {
-    return Math.max(1, skippableCourses.length || displayCourses.length);
-  }, [skippableCourses.length, displayCourses.length]);
-
-  const skippedKeySet = useMemo(
-    () => new Set(skippedEntries.map((entry) => entry.key)),
-    [skippedEntries]
-  );
-
-  const allDaySkipped = useMemo(
-    () =>
-      skippableCourses.length > 0 &&
-      skippableCourses.every((c) => skippedKeySet.has(buildSkippedEntryKey(activeDateIso, c.id))),
-    [skippableCourses, skippedKeySet, activeDateIso]
-  );
-
-  const activeTuitionCost = useMemo(() => {
-    const preset = getFacultyPreset(tuitionSettings?.facultyId || 'liberal');
-    return getClassTuitionCost(preset.annualTuition, activeDayClassCount);
-  }, [tuitionSettings, activeDayClassCount]);
 
   const timetableTitle =
     timetableDayOffset === 0
@@ -844,21 +797,12 @@ export function HomeView({
                   ) : (
                     displayCourses.map((course, idx) => {
                       const isCancelled = course.status === 'cancelled';
-                      const skipKey = buildSkippedEntryKey(activeDateIso, course.id);
-                      const isSkipped = skippedKeySet.has(skipKey);
                       return (
                         <div key={course.id}>
-                          <div
-                            role="button"
-                            tabIndex={0}
+                          <button
+                            type="button"
                             className="home-row"
                             onClick={() => onSelectCourse(course)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' || e.key === ' ') {
-                                e.preventDefault();
-                                onSelectCourse(course);
-                              }
-                            }}
                             style={{ opacity: isCancelled ? 0.56 : 1 }}
                           >
                             <div
@@ -886,7 +830,7 @@ export function HomeView({
                                   style={{
                                     fontSize: 15.5,
                                     fontWeight: 700,
-                                    textDecoration: isCancelled || isSkipped ? 'line-through' : 'none',
+                                    textDecoration: isCancelled ? 'line-through' : 'none',
                                     overflow: 'hidden',
                                     textOverflow: 'ellipsis',
                                     whiteSpace: 'nowrap',
@@ -912,92 +856,21 @@ export function HomeView({
                               </div>
                               <div
                                 style={{
-                                  marginTop: 5,
+                                  marginTop: 4,
                                   fontSize: 13,
                                   color: 'var(--ink-secondary)',
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  flexWrap: 'wrap',
-                                  gap: '4px 10px',
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                  whiteSpace: 'nowrap',
                                 }}
                               >
-                                <span
-                                  style={{
-                                    overflow: 'hidden',
-                                    textOverflow: 'ellipsis',
-                                    whiteSpace: 'nowrap',
-                                    maxWidth: '100%',
-                                  }}
-                                >
-                                  {course.room}
-                                  {course.instructor ? ` · ${course.instructor}` : ''}
-                                </span>
-
-                                {!isCancelled && onToggleSkippedCourse && (
-                                  <button
-                                    type="button"
-                                    role="checkbox"
-                                    aria-checked={isSkipped}
-                                    data-no-ptr
-                                    onPointerDown={(e) => e.stopPropagation()}
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      onToggleSkippedCourse(course, activeDateIso, activeDayClassCount);
-                                    }}
-                                    style={{
-                                      display: 'inline-flex',
-                                      alignItems: 'center',
-                                      gap: 8,
-                                      minHeight: 38,
-                                      padding: '7px 13px',
-                                      borderRadius: 12,
-                                      border: isSkipped
-                                        ? '1px solid rgba(239, 68, 68, 0.5)'
-                                        : '1px solid var(--border-strong)',
-                                      background: isSkipped
-                                        ? 'rgba(239, 68, 68, 0.12)'
-                                        : 'var(--bg-subtle)',
-                                      color: isSkipped ? '#ef4444' : 'var(--ink-secondary)',
-                                      fontSize: 12.5,
-                                      fontWeight: 600,
-                                      cursor: 'pointer',
-                                      userSelect: 'none',
-                                      touchAction: 'manipulation',
-                                      whiteSpace: 'nowrap',
-                                      flexShrink: 0,
-                                    }}
-                                  >
-                                    <span
-                                      aria-hidden="true"
-                                      style={{
-                                        width: 18,
-                                        height: 18,
-                                        borderRadius: 5,
-                                        border: isSkipped
-                                          ? '1.5px solid #ef4444'
-                                          : '1.5px solid var(--ink-muted)',
-                                        background: isSkipped ? '#ef4444' : 'transparent',
-                                        color: '#ffffff',
-                                        display: 'grid',
-                                        placeItems: 'center',
-                                        flexShrink: 0,
-                                      }}
-                                    >
-                                      {isSkipped && <Check size={12} strokeWidth={3} />}
-                                    </span>
-                                    <span>飛んじゃった...?</span>
-                                    {isSkipped && (
-                                      <span className="mono" style={{ fontWeight: 700 }}>
-                                        {formatNegativeYen(activeTuitionCost)}
-                                      </span>
-                                    )}
-                                  </button>
-                                )}
+                                {course.room}
+                                {course.instructor ? ` · ${course.instructor}` : ''}
                               </div>
                             </div>
 
                             <ChevronRight size={17} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
-                          </div>
+                          </button>
                           {idx < displayCourses.length - 1 && (
                             <div className="hairline" style={{ margin: '0 18px', width: 'auto' }} />
                           )}
@@ -1008,88 +881,6 @@ export function HomeView({
                 </motion.div>
               </motion.div>
             </div>
-
-            {skippableCourses.length > 0 && onSetSkippedCoursesForDate && (
-              <button
-                type="button"
-                role="checkbox"
-                aria-checked={allDaySkipped}
-                data-no-ptr
-                onClick={() =>
-                  onSetSkippedCoursesForDate(skippableCourses, activeDateIso, !allDaySkipped)
-                }
-                style={{
-                  marginTop: 10,
-                  width: '100%',
-                  minHeight: 56,
-                  padding: '12px 16px',
-                  borderRadius: 18,
-                  border: allDaySkipped
-                    ? '1px solid rgba(239, 68, 68, 0.5)'
-                    : '1px solid var(--border-strong)',
-                  background: allDaySkipped
-                    ? 'rgba(239, 68, 68, 0.1)'
-                    : 'var(--surface)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 12,
-                  textAlign: 'left',
-                  cursor: 'pointer',
-                  userSelect: 'none',
-                  touchAction: 'manipulation',
-                }}
-              >
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 12, minWidth: 0, flex: 1 }}>
-                  <span
-                    aria-hidden="true"
-                    style={{
-                      width: 22,
-                      height: 22,
-                      borderRadius: 7,
-                      border: allDaySkipped
-                        ? '1.5px solid #ef4444'
-                        : '1.5px solid var(--ink-muted)',
-                      background: allDaySkipped ? '#ef4444' : 'transparent',
-                      color: '#ffffff',
-                      display: 'grid',
-                      placeItems: 'center',
-                      flexShrink: 0,
-                    }}
-                  >
-                    {allDaySkipped && <Check size={14} strokeWidth={3} />}
-                  </span>
-                  <span style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-                    <span
-                      style={{
-                        fontSize: 14,
-                        fontWeight: 700,
-                        whiteSpace: 'nowrap',
-                        color: allDaySkipped ? '#ef4444' : 'var(--ink)',
-                      }}
-                    >
-                      セルフ全休
-                    </span>
-                    <span style={{ fontSize: 11.5, color: 'var(--ink-muted)', whiteSpace: 'nowrap' }}>
-                      この日の全{skippableCourses.length}コマを飛ぶ
-                    </span>
-                  </span>
-                </span>
-
-                <span
-                  className="mono"
-                  style={{
-                    fontSize: 14,
-                    fontWeight: 800,
-                    color: allDaySkipped ? '#ef4444' : 'var(--ink-muted)',
-                    whiteSpace: 'nowrap',
-                    flexShrink: 0,
-                  }}
-                >
-                  {formatNegativeYen(activeTuitionCost * skippableCourses.length)}
-                </span>
-              </button>
-            )}
           </motion.section>
         )}
       </div>
