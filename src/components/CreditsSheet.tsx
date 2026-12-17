@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Award, ExternalLink, Loader2, RefreshCw, X } from 'lucide-react';
+import { AlertTriangle, Award, ExternalLink, Loader2, RefreshCw, X } from 'lucide-react';
 import { BottomSheet } from './BottomSheet';
 import type { CreditsGradesData } from '../types';
 
@@ -14,6 +14,19 @@ interface CreditsSheetProps {
 
 type CreditsTab = 'categories' | 'records' | 'required';
 type RecordFilter = 'all' | 'in_progress' | 'earned';
+
+function isWarningGrade(grade?: string): boolean {
+  return /警告/.test(grade || '');
+}
+
+function isInProgressGrade(grade?: string): boolean {
+  const g = (grade || '').trim();
+  return !g || /履修中|継続|警告|未定|未評価|^[-ー―]$/.test(g);
+}
+
+function isFailedGrade(grade?: string): boolean {
+  return /欠席|失格|不可|否|Ｄ|D|Ｆ|F/i.test(grade || '');
+}
 
 export function CreditsSheet({
   open,
@@ -34,10 +47,12 @@ export function CreditsSheet({
   const filteredRecords = useMemo(() => {
     if (!data?.records) return [];
     if (recordFilter === 'in_progress') {
-      return data.records.filter((r) => !r.grade || /履修中|継続/.test(r.grade));
+      return data.records.filter((r) => isInProgressGrade(r.grade));
     }
     if (recordFilter === 'earned') {
-      return data.records.filter((r) => r.grade && !/履修中|継続|欠席|失格|Ｄ|D/i.test(r.grade));
+      return data.records.filter(
+        (r) => Boolean(r.grade) && !isInProgressGrade(r.grade) && !isFailedGrade(r.grade)
+      );
     }
     return data.records;
   }, [data, recordFilter]);
@@ -289,7 +304,9 @@ export function CreditsSheet({
 
                 <div className="home-group-card">
                   {filteredRecords.map((rec, idx) => {
-                    const isInProgress = !rec.grade || /履修中|継続/.test(rec.grade);
+                    const isWarning = isWarningGrade(rec.grade);
+                    const isInProgress = isInProgressGrade(rec.grade);
+                    const isEarned = Boolean(rec.grade) && !isInProgress && !isFailedGrade(rec.grade);
                     return (
                       <div key={rec.id}>
                         <div style={{ padding: '12px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
@@ -301,12 +318,30 @@ export function CreditsSheet({
                                 .join(' · ')}
                             </div>
                           </div>
-                          <span
-                            className={`tag mono ${isInProgress ? '' : 'tag-solid'}`}
-                            style={{ fontSize: 11.5, padding: '3px 10px', fontWeight: 700, flexShrink: 0 }}
-                          >
-                            {rec.grade}
-                          </span>
+                          {isWarning ? (
+                            <span
+                              className="status-pill is-cancel"
+                              style={{
+                                fontSize: 11.5,
+                                padding: '3px 10px',
+                                fontWeight: 700,
+                                flexShrink: 0,
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 4,
+                              }}
+                            >
+                              <AlertTriangle size={11} />
+                              {rec.grade}
+                            </span>
+                          ) : (
+                            <span
+                              className={`tag mono ${isEarned ? 'tag-solid' : ''}`}
+                              style={{ fontSize: 11.5, padding: '3px 10px', fontWeight: 700, flexShrink: 0 }}
+                            >
+                              {rec.grade}
+                            </span>
+                          )}
                         </div>
                         {idx < filteredRecords.length - 1 && (
                           <div className="hairline" style={{ margin: '0 16px', width: 'auto' }} />
