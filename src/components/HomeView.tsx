@@ -783,7 +783,9 @@ export function HomeView({
                   }
                 }
                 if (st.locked === 'x') {
-                  suppressSwipeClickRef.current = true;
+                  if (Math.abs(dx) >= 12) {
+                    suppressSwipeClickRef.current = true;
+                  }
                   swipeDragX.set(dx * 0.45);
                 }
               }}
@@ -805,11 +807,17 @@ export function HomeView({
                 } else {
                   animate(swipeDragX, 0, { duration: 0.14 });
                 }
+                if (suppressSwipeClickRef.current) {
+                  window.setTimeout(() => {
+                    suppressSwipeClickRef.current = false;
+                  }, 50);
+                }
               }}
               onPointerCancel={(e) => {
                 const st = swipeTouchRef.current;
                 if (!st || st.pointerId !== e.pointerId) return;
                 swipeTouchRef.current = null;
+                suppressSwipeClickRef.current = false;
                 animate(swipeDragX, 0, { duration: 0.14 });
               }}
               onClickCapture={(e) => {
@@ -931,51 +939,64 @@ export function HomeView({
                                 </span>
 
                                 {!isCancelled && onToggleSkippedCourse && (
-                                  <label
+                                  <button
+                                    type="button"
+                                    role="checkbox"
+                                    aria-checked={isSkipped}
                                     data-no-ptr
                                     onPointerDown={(e) => e.stopPropagation()}
-                                    onClick={(e) => e.stopPropagation()}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onToggleSkippedCourse(course, activeDateIso, activeDayClassCount);
+                                    }}
                                     style={{
                                       display: 'inline-flex',
                                       alignItems: 'center',
-                                      gap: 5,
-                                      padding: '2px 8px',
-                                      borderRadius: 999,
+                                      gap: 8,
+                                      minHeight: 38,
+                                      padding: '7px 13px',
+                                      borderRadius: 12,
                                       border: isSkipped
-                                        ? '1px solid rgba(239, 68, 68, 0.45)'
-                                        : '1px solid var(--border)',
+                                        ? '1px solid rgba(239, 68, 68, 0.5)'
+                                        : '1px solid var(--border-strong)',
                                       background: isSkipped
-                                        ? 'rgba(239, 68, 68, 0.1)'
+                                        ? 'rgba(239, 68, 68, 0.12)'
                                         : 'var(--bg-subtle)',
-                                      color: isSkipped ? '#ef4444' : 'var(--ink-muted)',
-                                      fontSize: 11,
+                                      color: isSkipped ? '#ef4444' : 'var(--ink-secondary)',
+                                      fontSize: 12.5,
                                       fontWeight: 600,
                                       cursor: 'pointer',
                                       userSelect: 'none',
+                                      touchAction: 'manipulation',
+                                      whiteSpace: 'nowrap',
                                       flexShrink: 0,
                                     }}
                                   >
-                                    <input
-                                      type="checkbox"
-                                      checked={isSkipped}
-                                      onChange={() =>
-                                        onToggleSkippedCourse(course, activeDateIso, activeDayClassCount)
-                                      }
+                                    <span
+                                      aria-hidden="true"
                                       style={{
-                                        width: 13,
-                                        height: 13,
-                                        margin: 0,
-                                        accentColor: '#ef4444',
-                                        cursor: 'pointer',
+                                        width: 18,
+                                        height: 18,
+                                        borderRadius: 5,
+                                        border: isSkipped
+                                          ? '1.5px solid #ef4444'
+                                          : '1.5px solid var(--ink-muted)',
+                                        background: isSkipped ? '#ef4444' : 'transparent',
+                                        color: '#ffffff',
+                                        display: 'grid',
+                                        placeItems: 'center',
+                                        flexShrink: 0,
                                       }}
-                                    />
+                                    >
+                                      {isSkipped && <Check size={12} strokeWidth={3} />}
+                                    </span>
                                     <span>飛んじゃった...?</span>
                                     {isSkipped && (
                                       <span className="mono" style={{ fontWeight: 700 }}>
                                         {formatNegativeYen(activeTuitionCost)}
                                       </span>
                                     )}
-                                  </label>
+                                  </button>
                                 )}
                               </div>
                             </div>
@@ -994,62 +1015,85 @@ export function HomeView({
             </div>
 
             {skippableCourses.length > 0 && onSetSkippedCoursesForDate && (
-              <label
+              <button
+                type="button"
+                role="checkbox"
+                aria-checked={allDaySkipped}
                 data-no-ptr
+                onClick={() =>
+                  onSetSkippedCoursesForDate(skippableCourses, activeDateIso, !allDaySkipped)
+                }
                 style={{
                   marginTop: 10,
-                  padding: '11px 16px',
-                  borderRadius: 16,
+                  width: '100%',
+                  minHeight: 56,
+                  padding: '12px 16px',
+                  borderRadius: 18,
                   border: allDaySkipped
-                    ? '1px solid rgba(239, 68, 68, 0.45)'
-                    : '1px solid var(--border)',
+                    ? '1px solid rgba(239, 68, 68, 0.5)'
+                    : '1px solid var(--border-strong)',
                   background: allDaySkipped
-                    ? 'rgba(239, 68, 68, 0.08)'
+                    ? 'rgba(239, 68, 68, 0.1)'
                     : 'var(--surface)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
                   gap: 12,
+                  textAlign: 'left',
                   cursor: 'pointer',
                   userSelect: 'none',
+                  touchAction: 'manipulation',
                 }}
               >
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                  <input
-                    type="checkbox"
-                    checked={allDaySkipped}
-                    onChange={(e) =>
-                      onSetSkippedCoursesForDate(skippableCourses, activeDateIso, e.target.checked)
-                    }
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 12, minWidth: 0, flex: 1 }}>
+                  <span
+                    aria-hidden="true"
                     style={{
-                      width: 16,
-                      height: 16,
-                      margin: 0,
-                      accentColor: '#ef4444',
-                      cursor: 'pointer',
+                      width: 22,
+                      height: 22,
+                      borderRadius: 7,
+                      border: allDaySkipped
+                        ? '1.5px solid #ef4444'
+                        : '1.5px solid var(--ink-muted)',
+                      background: allDaySkipped ? '#ef4444' : 'transparent',
+                      color: '#ffffff',
+                      display: 'grid',
+                      placeItems: 'center',
                       flexShrink: 0,
                     }}
-                  />
-                  <span style={{ fontSize: 13.5, fontWeight: 700, color: allDaySkipped ? '#ef4444' : 'var(--ink)' }}>
-                    セルフ全休
+                  >
+                    {allDaySkipped && <Check size={14} strokeWidth={3} />}
                   </span>
-                  <span style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>
-                    （この日の全{skippableCourses.length}コマを飛ぶ）
+                  <span style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+                    <span
+                      style={{
+                        fontSize: 14,
+                        fontWeight: 700,
+                        whiteSpace: 'nowrap',
+                        color: allDaySkipped ? '#ef4444' : 'var(--ink)',
+                      }}
+                    >
+                      セルフ全休
+                    </span>
+                    <span style={{ fontSize: 11.5, color: 'var(--ink-muted)', whiteSpace: 'nowrap' }}>
+                      この日の全{skippableCourses.length}コマを飛ぶ
+                    </span>
                   </span>
                 </span>
 
                 <span
                   className="mono"
                   style={{
-                    fontSize: 12.5,
-                    fontWeight: 700,
+                    fontSize: 14,
+                    fontWeight: 800,
                     color: allDaySkipped ? '#ef4444' : 'var(--ink-muted)',
+                    whiteSpace: 'nowrap',
                     flexShrink: 0,
                   }}
                 >
                   {formatNegativeYen(activeTuitionCost * skippableCourses.length)}
                 </span>
-              </label>
+              </button>
             )}
           </motion.section>
         )}
