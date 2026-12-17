@@ -16,8 +16,16 @@ import {
   User,
 } from 'lucide-react';
 import { PERIOD_TIMES } from '../data/scheduleMeta';
-import { isDirectCcsSubmissionUrl, isMinutePaperUrl } from '../utils/ccsLinks';
+import { isDirectCcsSubmissionUrl } from '../utils/ccsLinks';
 import { isRecentNotificationDate } from '../utils/dates';
+import {
+  buildSkippedEntryKey,
+  formatNegativeYen,
+  getClassTuitionCost,
+  getFacultyPreset,
+  type SkippedClassEntry,
+  type TuitionSettings,
+} from '../utils/skippedTuition';
 import { getTimeGreeting } from '../utils/theme';
 import type {
   AppTab,
@@ -46,6 +54,9 @@ interface HomeViewProps {
   onJumpTab: (tab: AppTab) => void;
   onOpenCalendar?: () => void;
   onOpenLiveLink: (url?: string | null, postback?: { eventTarget: string; eventArgument: string } | null) => void;
+  skippedEntries?: SkippedClassEntry[];
+  tuitionSettings?: TuitionSettings;
+  onToggleSkippedCourse?: (course: CourseItem, dateIso: string, dayClassCount: number) => void;
 }
 
 const stagger = {
@@ -102,6 +113,9 @@ export function HomeView({
   onJumpTab,
   onOpenCalendar,
   onOpenLiveLink,
+  skippedEntries = [],
+  tuitionSettings,
+  onToggleSkippedCourse,
 }: HomeViewProps) {
   const [now, setNow] = useState(() => new Date());
 
@@ -145,6 +159,11 @@ export function HomeView({
 
   const activeWeekdayIdx = (baseWeekdayIdx + ((timetableDayOffset % 7) + 7)) % 7;
   const activeDayKey = DAY_KEYS_BY_WEEKDAY[activeWeekdayIdx];
+  const activeDate = useMemo(
+    () => new Date(now.getFullYear(), now.getMonth(), now.getDate() + timetableDayOffset),
+    [now, timetableDayOffset]
+  );
+  const activeDateIso = `${activeDate.getFullYear()}-${String(activeDate.getMonth() + 1).padStart(2, '0')}-${String(activeDate.getDate()).padStart(2, '0')}`;
 
   const displayCourses = useMemo(
     () =>
@@ -153,6 +172,26 @@ export function HomeView({
         .sort((a, b) => a.period - b.period),
     [portal.courses, activeDayKey]
   );
+
+  const activeDayClassCount = useMemo(() => {
+    const active = displayCourses.filter((c) => c.status !== 'cancelled').length;
+    return Math.max(1, active || displayCourses.length);
+  }, [displayCourses]);
+
+  const skippedKeySet = useMemo(
+    () => new Set(skippedEntries.map((entry) => entry.key)),
+    [skippedEntries]
+  );
+
+  const activeTuitionCost = useMemo(() => {
+    const preset = getFacultyPreset(tuitionSettings?.facultyId || 'liberal');
+    return getClassTuitionCost(
+      preset.annualTuition,
+      tuitionSettings?.dayBasis || 'calendar',
+      activeDayClassCount,
+      activeDate.getFullYear()
+    );
+  }, [tuitionSettings, activeDayClassCount, activeDate]);
 
   const timetableTitle =
     timetableDayOffset === 0
@@ -789,12 +828,21 @@ export function HomeView({
                   ) : (
                     displayCourses.map((course, idx) => {
                       const isCancelled = course.status === 'cancelled';
+                      const skipKey = buildSkippedEntryKey(activeDateIso, course.id);
+                      const isSkipped = skippedKeySet.has(skipKey);
                       return (
                         <div key={course.id}>
-                          <button
-                            type="button"
+                          <div
+                            role="button"
+                            tabIndex={0}
                             className="home-row"
                             onClick={() => onSelectCourse(course)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                onSelectCourse(course);
+                              }
+                            }}
                             style={{ opacity: isCancelled ? 0.56 : 1 }}
                           >
                             <div
@@ -822,7 +870,7 @@ export function HomeView({
                                   style={{
                                     fontSize: 15.5,
                                     fontWeight: 700,
-                                    textDecoration: isCancelled ? 'line-through' : 'none',
+                                    textDecoration: isCancelled || isSkipped ? 'line-through' : 'none',
                                     overflow: 'hidden',
                                     textOverflow: 'ellipsis',
                                     whiteSpace: 'nowrap',
@@ -848,21 +896,79 @@ export function HomeView({
                               </div>
                               <div
                                 style={{
-                                  marginTop: 4,
+                                  marginTop: 5,
                                   fontSize: 13,
                                   color: 'var(--ink-secondary)',
-                                  overflow: 'hidden',
-                                  textOverflow: 'ellipsis',
-                                  whiteSpace: 'nowrap',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  flexWrap: 'wrap',
+                                  gap: '4px 10px',
                                 }}
                               >
-                                {course.room}
-                                {course.instructor ? ` · ${course.instructor}` : ''}
+                                <span
+                                  style={{
+                                    overflow: 'hidden',
+                                    textOverflow: 'ellipsis',
+                                    whiteSpace: 'nowrap',
+                                    maxWidth: '100%',
+                                  }}
+                                >
+                                  {course.room}
+                                  {course.instructor ? ` · ${course.instructor}` : ''}
+                                </span>
+
+                                {!isCancelled && onToggleSkippedCourse && (
+                                  <label
+                                    data-no-ptr
+                                    onPointerDown={(e) => e.stopPropagation()}
+                                    onClick={(e) => e.stopPropagation()}
+                                    style={{
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: 5,
+                                      padding: '2px 8px',
+                                      borderRadius: 999,
+                                      border: isSkipped
+                                        ? '1px solid rgba(239, 68, 68, 0.45)'
+                                        : '1px solid var(--border)',
+                                      background: isSkipped
+                                        ? 'rgba(239, 68, 68, 0.1)'
+                                        : 'var(--bg-subtle)',
+                                      color: isSkipped ? '#ef4444' : 'var(--ink-muted)',
+                                      fontSize: 11,
+                                      fontWeight: 600,
+                                      cursor: 'pointer',
+                                      userSelect: 'none',
+                                      flexShrink: 0,
+                                    }}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={isSkipped}
+                                      onChange={() =>
+                                        onToggleSkippedCourse(course, activeDateIso, activeDayClassCount)
+                                      }
+                                      style={{
+                                        width: 13,
+                                        height: 13,
+                                        margin: 0,
+                                        accentColor: '#ef4444',
+                                        cursor: 'pointer',
+                                      }}
+                                    />
+                                    <span>飛んじゃった...?</span>
+                                    {isSkipped && (
+                                      <span className="mono" style={{ fontWeight: 700 }}>
+                                        {formatNegativeYen(activeTuitionCost)}
+                                      </span>
+                                    )}
+                                  </label>
+                                )}
                               </div>
                             </div>
 
                             <ChevronRight size={17} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
-                          </button>
+                          </div>
                           {idx < displayCourses.length - 1 && (
                             <div className="hairline" style={{ margin: '0 18px', width: 'auto' }} />
                           )}
@@ -1086,7 +1192,7 @@ export function HomeView({
 
                       return (
                         <div key={item.id}>
-                          {item.url && !isMinutePaperUrl(item.url) ? (
+                          {item.url ? (
                             <a href={item.url} target="_blank" rel="noreferrer" className="home-row" style={{ padding: '15px 18px' }}>
                               {rowInner}
                             </a>
@@ -1096,9 +1202,7 @@ export function HomeView({
                               className="home-row"
                               style={{ padding: '15px 18px' }}
                               onClick={() => {
-                                if (item.url && isMinutePaperUrl(item.url)) {
-                                  onOpenLiveLink(item.url, null);
-                                } else if (item.postback) {
+                                if (item.postback) {
                                   onOpenLiveLink(null, item.postback);
                                 } else {
                                   onToggleSurvey(item.id);

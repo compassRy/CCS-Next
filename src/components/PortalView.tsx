@@ -2,11 +2,26 @@ import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   Award,
+  ChevronDown,
   ChevronRight,
   ExternalLink,
   FileCode2,
   QrCode,
+  RotateCcw,
+  Trash2,
 } from 'lucide-react';
+import {
+  NGU_FACULTY_PRESETS,
+  formatNegativeYen,
+  getBasisDays,
+  getClassTuitionCost,
+  getDailyTuition,
+  getFacultyPreset,
+  type NguFacultyId,
+  type SkippedClassEntry,
+  type TuitionDayBasis,
+  type TuitionSettings,
+} from '../utils/skippedTuition';
 import { getYearProgress, type YearProgressMode } from '../utils/yearProgress';
 import type { MenuLinkItem, PortalPayload } from '../types';
 
@@ -16,6 +31,11 @@ interface PortalViewProps {
   onOpenCurrentLiveDoc: () => void;
   onOpenCredits?: () => void;
   onOpenShare?: () => void;
+  skippedEntries?: SkippedClassEntry[];
+  tuitionSettings?: TuitionSettings;
+  onUpdateTuitionSettings?: (next: TuitionSettings) => void;
+  onRemoveSkippedEntry?: (key: string) => void;
+  onResetSkippedEntries?: () => void;
 }
 
 export function PortalView({
@@ -24,6 +44,11 @@ export function PortalView({
   onOpenCurrentLiveDoc,
   onOpenCredits,
   onOpenShare,
+  skippedEntries = [],
+  tuitionSettings = { facultyId: 'liberal', dayBasis: 'calendar' },
+  onUpdateTuitionSettings,
+  onRemoveSkippedEntry,
+  onResetSkippedEntries,
 }: PortalViewProps) {
   const groupedMenus = useMemo(() => {
     const map = new Map<string, MenuLinkItem[]>();
@@ -37,6 +62,35 @@ export function PortalView({
 
   const [yearMode, setYearMode] = useState<YearProgressMode>('academic');
   const yearProgress = useMemo(() => getYearProgress(new Date(), yearMode), [yearMode]);
+  const [wasteDetailsOpen, setWasteDetailsOpen] = useState(false);
+
+  const activeFacultyPreset = getFacultyPreset(tuitionSettings.facultyId);
+  const currentYear = new Date().getFullYear();
+  const basisDays = getBasisDays(tuitionSettings.dayBasis, currentYear);
+  const dailyTuition = getDailyTuition(activeFacultyPreset.annualTuition, tuitionSettings.dayBasis, currentYear);
+
+  const entryLosses = useMemo(() => {
+    return skippedEntries.map((entry) => {
+      const entryYear = Number(entry.date.slice(0, 4)) || currentYear;
+      const cost = getClassTuitionCost(
+        activeFacultyPreset.annualTuition,
+        tuitionSettings.dayBasis,
+        entry.dayClassCount,
+        entryYear
+      );
+      return { ...entry, cost };
+    });
+  }, [skippedEntries, activeFacultyPreset.annualTuition, tuitionSettings.dayBasis, currentYear]);
+
+  const totalWastedYen = useMemo(
+    () => entryLosses.reduce((sum, item) => sum + item.cost, 0),
+    [entryLosses]
+  );
+
+  const sortedEntryLosses = useMemo(
+    () => [...entryLosses].sort((a, b) => (b.recordedAt || b.date).localeCompare(a.recordedAt || a.date)),
+    [entryLosses]
+  );
 
   const earned = portal.profile.earnedCredits ?? 0;
   const required = portal.profile.requiredCredits ?? 124;
@@ -238,6 +292,197 @@ export function PortalView({
               <span key={tick}>{tick}</span>
             ))}
           </div>
+        </div>
+
+        {/* Accumulated Skipped Tuition Loss */}
+        <div
+          style={{
+            paddingTop: 16,
+            borderTop: '1px solid var(--border)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 8,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span className="year-meter-title">無駄にした学費</span>
+              <span className="tag mono" style={{ fontSize: 10.5, padding: '2px 8px' }}>
+                {skippedEntries.length}コマ
+              </span>
+            </div>
+            <span
+              className="mono"
+              style={{
+                fontSize: 22,
+                fontWeight: 800,
+                lineHeight: 1,
+                color: totalWastedYen > 0 ? '#ef4444' : 'var(--ink-muted)',
+              }}
+            >
+              {formatNegativeYen(totalWastedYen)}
+            </span>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 12, color: 'var(--ink-secondary)' }}>
+              {totalWastedYen > 0
+                ? `${skippedEntries.length}回授業を飛んで ${formatNegativeYen(totalWastedYen)} 無駄にしました`
+                : 'まだ授業を飛ばしていません（ホームでチェックすると加算されます）'}
+            </span>
+            <button
+              type="button"
+              onClick={() => setWasteDetailsOpen((v) => !v)}
+              className="tag"
+              style={{ fontSize: 11, padding: '3px 9px' }}
+            >
+              <span>内訳・設定</span>
+              <ChevronDown
+                size={12}
+                style={{
+                  transform: wasteDetailsOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                  transition: 'transform 0.16s ease',
+                }}
+              />
+            </button>
+          </div>
+
+          {wasteDetailsOpen && (
+            <div
+              style={{
+                marginTop: 4,
+                padding: '12px 14px',
+                borderRadius: 14,
+                background: 'var(--bg-subtle)',
+                border: '1px solid var(--border)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 12,
+              }}
+            >
+              <div className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)', lineHeight: 1.5 }}>
+                算出基準: 名古屋学院大（{activeFacultyPreset.label}） 年額 ¥
+                {activeFacultyPreset.annualTuition.toLocaleString('ja-JP')} ÷ {basisDays}日 = ¥
+                {Math.round(dailyTuition).toLocaleString('ja-JP')}/日 ÷ 当日の授業数
+              </div>
+
+              {onUpdateTuitionSettings && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-secondary)' }}>学部（年間学費目安）</div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    {NGU_FACULTY_PRESETS.map((preset) => {
+                      const active = tuitionSettings.facultyId === preset.id;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() =>
+                            onUpdateTuitionSettings({
+                              ...tuitionSettings,
+                              facultyId: preset.id as NguFacultyId,
+                            })
+                          }
+                          className={`tag ${active ? 'tag-solid' : ''}`}
+                          style={{ fontSize: 10.5, padding: '4px 9px' }}
+                        >
+                          {preset.label} (¥{Math.round(preset.annualTuition / 10_000)}万)
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 2 }}>
+                    <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-secondary)' }}>1日の学費の割り方</span>
+                    <div className="year-meter-toggle">
+                      {(
+                        [
+                          { id: 'calendar', label: '365日割り' },
+                          { id: 'class_days', label: '授業日150日割り' },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() =>
+                            onUpdateTuitionSettings({
+                              ...tuitionSettings,
+                              dayBasis: opt.id as TuitionDayBasis,
+                            })
+                          }
+                          className={`year-meter-toggle-btn ${tuitionSettings.dayBasis === opt.id ? 'active' : ''}`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {sortedEntryLosses.length > 0 && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingTop: 6, borderTop: '1px solid var(--border)' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-secondary)' }}>
+                      飛んだ履歴 ({sortedEntryLosses.length}件)
+                    </span>
+                    {onResetSkippedEntries && (
+                      <button
+                        type="button"
+                        onClick={onResetSkippedEntries}
+                        className="tag"
+                        style={{ fontSize: 10.5, padding: '2px 8px', color: 'var(--ink-secondary)' }}
+                      >
+                        <RotateCcw size={10} />
+                        <span>すべてリセット</span>
+                      </button>
+                    )}
+                  </div>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 180, overflowY: 'auto' }}>
+                    {sortedEntryLosses.map((item) => (
+                      <div
+                        key={item.key}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 8,
+                          fontSize: 12,
+                          padding: '6px 8px',
+                          borderRadius: 10,
+                          background: 'var(--surface)',
+                          border: '1px solid var(--border)',
+                        }}
+                      >
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <div style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {item.courseTitle}
+                          </div>
+                          <div className="mono" style={{ fontSize: 10.5, color: 'var(--ink-muted)' }}>
+                            {item.date} · {item.period}限 (当日{item.dayClassCount}コマ)
+                          </div>
+                        </div>
+                        <span className="mono" style={{ fontWeight: 700, color: '#ef4444', flexShrink: 0 }}>
+                          {formatNegativeYen(item.cost)}
+                        </span>
+                        {onRemoveSkippedEntry && (
+                          <button
+                            type="button"
+                            onClick={() => onRemoveSkippedEntry(item.key)}
+                            className="icon-btn"
+                            style={{ width: 24, height: 24 }}
+                            aria-label={`${item.courseTitle}の記録を削除`}
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
 

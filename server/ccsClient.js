@@ -97,7 +97,6 @@ export class CcsSessionClient {
     this.lastParseSummary = null;
     this.calendarState = null;
     this.lastPortalCache = null;
-    this.minutePaperStates = new Map();
     this.timetableUrl = null;
   }
 
@@ -632,133 +631,6 @@ export class CcsSessionClient {
     return parseNoticeDetailPage(result.html, result.url);
   }
 
-  async fetchMinutePaper(targetUrl) {
-    if (!this.authenticated) {
-      throw new Error('ログインセッションがありません。');
-    }
-    const resolved = resolveAllowedCcsUrl(targetUrl, this.homeUrl || this.lastUrl || CCS_LOGIN_URL);
-    const result = await this.fetchSubresource(resolved, {
-      method: 'GET',
-      referer: this.homeUrl || this.lastUrl || CCS_LOGIN_URL,
-    });
-    if (/LOGINCCS\.aspx/i.test(result.url) && result.html.includes('ctlLoginPassword')) {
-      this.authenticated = false;
-      throw new Error('CCSのセッションが期限切れになりました。再度ログインしてください。');
-    }
-    this.touch();
-    const formState = extractFormState(result.html, result.url);
-    const parsed = parseMinutePaperPage(result.html, result.url);
-    this.minutePaperStates.set(resolved, {
-      url: result.url,
-      formState,
-      entryAction: parsed._entryAction || null,
-      fetchedAt: Date.now(),
-    });
-    const { _entryAction, ...publicData } = parsed;
-    return publicData;
-  }
-
-  async submitMinutePaper(targetUrl, answers = {}) {
-    if (!this.authenticated) {
-      throw new Error('ログインセッションがありません。');
-    }
-    const resolved = resolveAllowedCcsUrl(targetUrl, this.homeUrl || this.lastUrl || CCS_LOGIN_URL);
-    let state = this.minutePaperStates.get(resolved);
-    if (!state || Date.now() - state.fetchedAt > 10 * 60 * 1000) {
-      await this.fetchMinutePaper(resolved);
-      state = this.minutePaperStates.get(resolved);
-    }
-    if (!state || !state.formState || !state.entryAction) {
-      throw new Error('送信フォームの状態を取得できませんでした。画面を開き直してください。');
-    }
-
-    const buildPostParams = (formState, extraFields, action) => {
-      const params = new URLSearchParams();
-      for (const [k, v] of Object.entries(formState.hiddenFields || {})) {
-        params.set(k, v);
-      }
-      if (extraFields) {
-        for (const [name, val] of Object.entries(extraFields)) {
-          if (val === undefined || val === null) continue;
-          if (Array.isArray(val)) {
-            params.delete(name);
-            for (const item of val) {
-              params.append(name, String(item));
-            }
-          } else if (typeof val === 'boolean') {
-            if (val) params.set(name, 'on');
-            else params.delete(name);
-          } else {
-            params.set(name, String(val));
-          }
-        }
-      }
-      if (action?.postback) {
-        params.set('__EVENTTARGET', action.postback.eventTarget);
-        params.set('__EVENTARGUMENT', action.postback.eventArgument || '');
-      } else if (action?.submitName) {
-        params.set(action.submitName, action.submitValue || '確認画面へ');
-      }
-      return params;
-    };
-
-    // Step 1: Post answers to confirmation screen (ctlInputEntry)
-    const step1Params = buildPostParams(state.formState, answers, state.entryAction);
-    const step1Res = await this.fetchSubresource(state.formState.actionUrl, {
-      method: 'POST',
-      referer: state.url,
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: step1Params.toString(),
-    });
-    if (/LOGINCCS\.aspx/i.test(step1Res.url) && step1Res.html.includes('ctlLoginPassword')) {
-      this.authenticated = false;
-      throw new Error('CCSのセッションが期限切れになりました。再度ログインしてください。');
-    }
-
-    const $step1 = cheerio.load(step1Res.html);
-    const step1Err = extractMinutePaperError($step1);
-    if (step1Err) {
-      throw new Error(step1Err);
-    }
-
-    // Look for Step 2 confirm/submit button (e.g. ctlKakuninEntry / 登録 / 送信 / 回答)
-    const confirmAction = findMinutePaperConfirmAction($step1, step1Res.url);
-    let finalRes = step1Res;
-
-    if (confirmAction) {
-      const confirmFormState = extractFormState(step1Res.html, step1Res.url);
-      const step2Params = buildPostParams(confirmFormState, null, confirmAction);
-      finalRes = await this.fetchSubresource(confirmFormState.actionUrl, {
-        method: 'POST',
-        referer: step1Res.url,
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: step2Params.toString(),
-      });
-      if (/LOGINCCS\.aspx/i.test(finalRes.url) && finalRes.html.includes('ctlLoginPassword')) {
-        this.authenticated = false;
-        throw new Error('CCSのセッションが期限切れになりました。再度ログインしてください。');
-      }
-      const $final = cheerio.load(finalRes.html);
-      const step2Err = extractMinutePaperError($final);
-      if (step2Err) {
-        throw new Error(step2Err);
-      }
-    }
-
-    // Invalidate caches so portal ToDo / survey lists reflect submission
-    this.minutePaperStates.delete(resolved);
-    this.lastPortalCache = null;
-    this.touch();
-
-    const parsedFinal = parseMinutePaperPage(finalRes.html, finalRes.url);
-    const { _entryAction, ...publicData } = parsedFinal;
-    return {
-      ok: true,
-      message: '送信が完了しました。',
-      form: publicData,
-    };
-  }
-
   async fetchCreditsGrades(targetUrl) {
     if (!this.authenticated) {
       throw new Error('ログインセッションがありません。');
@@ -799,6 +671,23 @@ export class CcsSessionClient {
     }
     this.touch();
     return parseCourseDetailPage(result.html, result.url);
+  }
+
+  async fetchSyllabus(targetUrl) {
+    if (!this.authenticated) {
+      throw new Error('ログインセッションがありません。');
+    }
+    const resolved = resolveAllowedCcsUrl(targetUrl, this.homeUrl || this.lastUrl || CCS_LOGIN_URL);
+    const result = await this.fetchSubresource(resolved, {
+      method: 'GET',
+      referer: this.homeUrl || this.lastUrl || CCS_LOGIN_URL,
+    });
+    if (/LOGINCCS\.aspx/i.test(result.url) && result.html.includes('ctlLoginPassword')) {
+      this.authenticated = false;
+      throw new Error('CCSのセッションが期限切れになりました。再度ログインしてください。');
+    }
+    this.touch();
+    return parseSyllabusPage(result.html, result.url);
   }
 
   async _submitCalendarButton(state, buttonName) {
@@ -3221,6 +3110,645 @@ export function parseCourseDetailPage(html, pageUrl) {
   };
 }
 
+function classifySyllabusSectionGroup(label) {
+  if (/評価|成績|採点|フィードバック/.test(label)) return 'evaluation';
+  if (/事前|事後|予習|復習|授業外|準備学習/.test(label)) return 'study';
+  if (/概要|目的|ねらい|目標|到達|内容|テーマ|キーワード/.test(label)) return 'overview';
+  return 'other';
+}
+
+function parseEvaluationWeightsFromText(text) {
+  if (!text) return [];
+  const normalized = normalizeFullwidth(text).replace(/％/g, '%');
+  const clauses = normalized
+    .split(/\n+|[。；;]/)
+    .flatMap((line) => line.split(/(?<!\([^)]*)[、,](?![^(]*\))/))
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const items = [];
+  for (const clause of clauses) {
+    // Skip threshold rules such as "出席率80%以上"
+    if (/\d+(?:\.\d+)?\s*%\s*(?:以上|未満|以下|を超え)/.test(clause)) continue;
+    const m = clause.match(/^(.*?)\s*[:：]?\s*[（(]?\s*(\d{1,3}(?:\.\d+)?)\s*%\s*[)）]?(?:\s*(.*))?$/);
+    if (!m) continue;
+    const rawLabel = cleanText(m[1]).replace(/^[・•●■▪\-*0-9０-９.\s)）]+/, '').replace(/[:：\s]+$/, '');
+    const weight = Number.parseFloat(m[2]);
+    const detail = cleanText(m[3] || '');
+    if (!rawLabel || rawLabel.length > 36 || !Number.isFinite(weight) || weight <= 0 || weight > 100) {
+      continue;
+    }
+    items.push({
+      label: rawLabel,
+      weight,
+      weightText: `${weight}%`,
+      detail,
+    });
+  }
+
+  if (items.length === 0) return [];
+  const sum = items.reduce((acc, it) => acc + it.weight, 0);
+  if (items.length === 1 && sum < 95) return [];
+  if (sum < 50 || sum > 105) return [];
+  return items;
+}
+
+function parseSyllabusScheduleTable($, $table) {
+  const rows = [];
+  $table.find('tr').each((_, tr) => {
+    const $cells = $(tr).children('th, td');
+    if ($cells.length === 0) return;
+    rows.push(
+      $cells
+        .map((__, c) => ({
+          isHeader: c.tagName?.toLowerCase() === 'th',
+          text: extractHtmlWithNewlines($, $(c)),
+        }))
+        .get()
+    );
+  });
+  if (rows.length < 2) return null;
+
+  const headerRow = rows[0];
+  const headerTexts = headerRow.map((c) => cleanText(c.text));
+  const hasScheduleHeader =
+    headerRow.every((c) => c.isHeader) ||
+    (headerTexts.some((h) => /^(?:回|回数|週|第?\s*回|単元)$/.test(h)) &&
+      headerTexts.some((h) => /テーマ|内容|授業|講義|計画|学習|課題/.test(h)));
+
+  let roundCol = headerTexts.findIndex((h) => /^(?:回|回数|週|第?\s*回)$/.test(h));
+  let themeCol = headerTexts.findIndex((h) => /テーマ|題目|講義名|単元/.test(h));
+  let detailCol = headerTexts.findIndex((h) => /内容|計画|概要/.test(h));
+  let prepCol = headerTexts.findIndex((h) => /事前|事後|予習|復習|授業外|準備|課題|備考/.test(h));
+
+  const bodyRows = hasScheduleHeader ? rows.slice(1) : rows;
+  if (!hasScheduleHeader) {
+    const matchingRoundRows = bodyRows.filter((r) => /^(?:第?\s*\d{1,2}\s*回|\d{1,2})$/.test(cleanText(r[0]?.text || '')));
+    if (matchingRoundRows.length < 3) return null;
+    roundCol = 0;
+  }
+
+  if (roundCol < 0) roundCol = 0;
+  if (themeCol < 0 && detailCol < 0) {
+    themeCol = roundCol === 0 && headerRow.length > 1 ? 1 : 0;
+  } else if (themeCol < 0) {
+    themeCol = detailCol;
+    detailCol = -1;
+  }
+
+  const items = [];
+  for (const r of bodyRows) {
+    if (r.length < 2) continue;
+    const rawRound = normalizeFullwidth(cleanText(r[roundCol]?.text || ''));
+    const theme = (r[themeCol]?.text || '').trim();
+    const detail = detailCol >= 0 && detailCol !== themeCol ? (r[detailCol]?.text || '').trim() : '';
+    const prep = prepCol >= 0 ? (r[prepCol]?.text || '').trim() : '';
+    if (!rawRound && !theme && !detail) continue;
+    const numMatch = rawRound.match(/(\d+)/);
+    const index = numMatch ? Number(numMatch[1]) : items.length + 1;
+    const label = rawRound ? (/回/.test(rawRound) ? rawRound : `第${rawRound}回`) : `第${index}回`;
+    items.push({
+      index,
+      label,
+      theme: theme || detail || label,
+      detail: theme && detail && detail !== theme ? detail : '',
+      prep,
+    });
+  }
+
+  return items.length > 0 ? items : null;
+}
+
+function parseSyllabusEvaluationTable($, $table) {
+  const rows = [];
+  $table.find('tr').each((_, tr) => {
+    const $cells = $(tr).children('th, td');
+    if ($cells.length === 0) return;
+    rows.push(
+      $cells
+        .map((__, c) => ({
+          isHeader: c.tagName?.toLowerCase() === 'th',
+          text: extractHtmlWithNewlines($, $(c)),
+        }))
+        .get()
+    );
+  });
+  if (rows.length < 2) return null;
+
+  const headerTexts = rows[0].map((c) => cleanText(c.text));
+  const looksLikeEvalHeader =
+    headerTexts.some((h) => /評価|方法|項目|種別/.test(h)) &&
+    headerTexts.some((h) => /割合|比率|配点|%|％|基準|内容/.test(h));
+  if (!looksLikeEvalHeader) return null;
+
+  const labelCol = Math.max(0, headerTexts.findIndex((h) => /評価|方法|項目|種別/.test(h)));
+  const weightCol = headerTexts.findIndex((h) => /割合|比率|配点|%|％/.test(h));
+  const detailCol = headerTexts.findIndex((h, idx) => idx !== labelCol && idx !== weightCol && /基準|内容|備考|方法/.test(h));
+
+  const items = [];
+  for (const r of rows.slice(1)) {
+    const label = cleanText(r[labelCol]?.text || '');
+    if (!label) continue;
+    const rawWeight = weightCol >= 0 ? normalizeFullwidth(cleanText(r[weightCol]?.text || '')).replace(/％/g, '%') : '';
+    const wMatch = rawWeight.match(/(\d{1,3}(?:\.\d+)?)\s*%?/);
+    const weight = wMatch ? Number.parseFloat(wMatch[1]) : null;
+    const detail = detailCol >= 0 ? (r[detailCol]?.text || '').trim() : '';
+    items.push({
+      label,
+      weight: weight !== null && Number.isFinite(weight) && weight > 0 && weight <= 100 ? weight : null,
+      weightText: rawWeight || (weight !== null ? `${weight}%` : ''),
+      detail,
+    });
+  }
+  return items.length > 0 ? items : null;
+}
+
+function parseSyllabusTextbookTable($, $table) {
+  const rows = [];
+  let currentCategory = '';
+  let hasTextbookSignal = false;
+
+  $table.find('tr').each((_, tr) => {
+    const $cells = $(tr).children('th, td');
+    if ($cells.length === 0) return;
+    const texts = $cells.map((__, c) => extractHtmlWithNewlines($, $(c))).get();
+    if ($cells.toArray().every((c) => c.tagName?.toLowerCase() === 'th')) {
+      if (texts.some((t) => /教科書|参考書|書籍|教材|書名/.test(t))) hasTextbookSignal = true;
+      return;
+    }
+    if (texts.length >= 2) {
+      const cat = cleanText(texts[0]);
+      const title = texts.slice(1).filter(Boolean).join(' / ').trim();
+      if (/教科書|参考書|テキスト|教材/.test(cat)) hasTextbookSignal = true;
+      currentCategory = cat || currentCategory;
+      if (title && !/登録されている.*はありません|^[-ー―・]+$/.test(title)) {
+        rows.push({ category: currentCategory || '書籍', title });
+      }
+    } else if (texts.length === 1 && currentCategory) {
+      const title = texts[0].trim();
+      if (title && !/登録されている.*はありません|^[-ー―・]+$/.test(title)) {
+        rows.push({ category: currentCategory, title });
+      }
+    }
+  });
+
+  return hasTextbookSignal && rows.length > 0 ? rows : null;
+}
+
+export function parseSyllabusPage(html, pageUrl = '') {
+  const $ = cheerio.load(html || '');
+  $('script, style, noscript').remove();
+
+  const $scope = $('#ctl00_ContentMain').length > 0 ? $('#ctl00_ContentMain') : $('body').length > 0 ? $('body') : $.root();
+
+  let title = '';
+  const candidateTitles = [
+    cleanText($scope.find('#ctl00_ContentMain_ctlJugyouTitle, #ctl00_ContentMain_ctlLabelKamokuName, #ctl00_ContentMain_ctlLabelKamoku, #ctl00_ContentMain_ctlTitle').first().text()),
+    cleanText($scope.find('h1, h2, .page_title, .page-title').first().text()),
+  ];
+  for (const cand of candidateTitles) {
+    if (cand && !/^(?:シラバス|シラバス参照|講義要項)$/.test(cand)) {
+      title = cand;
+      break;
+    }
+  }
+
+  let courseCode = '';
+  const rawCode = normalizeFullwidth(cleanText($scope.find('#ctl00_ContentMain_ctlKamokuNo').first().text()));
+  if (rawCode) {
+    const codeMatch = rawCode.match(/[【\[]([A-Za-z0-9_-]+)[】\]]/);
+    courseCode = codeMatch ? codeMatch[1] : rawCode.replace(/^科目ナンバー[:：\s]*/, '');
+  }
+
+  let year = '';
+  let term = '';
+  let credits = '';
+  let schedule = '';
+  let room = '';
+  let instructor = '';
+  let department = '';
+  let category = '';
+  let format = '';
+
+  const metaItems = [];
+  const seenMeta = new Set();
+  const sections = [];
+  const seenSectionTitles = new Set();
+  let evaluationItems = [];
+  let scheduleItems = [];
+  const textbooks = [];
+  const staffList = [];
+  const extraTables = [];
+  const consumedTables = new Set();
+
+  const addMeta = (label, value) => {
+    const cleanLabel = cleanText(label);
+    const cleanVal = value.trim();
+    if (!cleanLabel || !cleanVal || /^[-ー―]+$/.test(cleanVal)) return;
+    const key = `${cleanLabel}|${cleanVal}`;
+    if (seenMeta.has(key)) return;
+    seenMeta.add(key);
+    metaItems.push({ label: cleanLabel, value: cleanVal });
+  };
+
+  const addSection = (label, body) => {
+    const cleanLabel = cleanText(label);
+    const cleanBody = body.trim();
+    if (!cleanLabel || !cleanBody || /^[-ー―]+$/.test(cleanBody)) return;
+    if (seenSectionTitles.has(cleanLabel)) return;
+    seenSectionTitles.add(cleanLabel);
+    sections.push({
+      id: `sec-${sections.length + 1}`,
+      group: classifySyllabusSectionGroup(cleanLabel),
+      title: cleanLabel,
+      body: cleanBody,
+    });
+  };
+
+  const assignHeroOrClassify = (rawLabel, rawValue, $valEl = null) => {
+    const label = cleanText(rawLabel).replace(/[:：]+$/, '');
+    const value = rawValue.trim();
+    if (!label || !value) return;
+
+    if (/^(?:授業科目名|科目名|講義名)$/.test(label)) {
+      if (!title || /^(?:シラバス|シラバス参照|講義要項)$/.test(title)) {
+        title = cleanText(value);
+      }
+      return;
+    }
+    if (/^(?:科目ナンバー|科目コード|科目番号)$/.test(label)) {
+      if (!courseCode) courseCode = normalizeFullwidth(cleanText(value)).replace(/^[【\[]|[】\]]$/g, '');
+      return;
+    }
+    if (/^(?:年度|開講年度)$/.test(label)) {
+      if (!year) year = normalizeFullwidth(cleanText(value));
+      return;
+    }
+    if (/^(?:学期|開講期|開講学期)$/.test(label)) {
+      if (!term) term = cleanText(value);
+      return;
+    }
+    if (/^(?:単位|単位数)$/.test(label)) {
+      if (!credits) credits = normalizeFullwidth(cleanText(value));
+      return;
+    }
+    if (/^(?:曜日・?時限|曜日時限|時限)$/.test(label)) {
+      if (!schedule) schedule = normalizeFullwidth(cleanText(value));
+      return;
+    }
+    if (/^(?:教室|講義室)$/.test(label)) {
+      if (!room) room = normalizeFullwidth(cleanText(value));
+      return;
+    }
+    if (/^(?:担当教員|教員|担当者|講義担当者)$/.test(label)) {
+      const cleaned = cleanText(value);
+      if (!instructor) instructor = cleaned;
+      if ($valEl && $valEl.find('a').length > 0 && staffList.length === 0) {
+        $valEl.find('a').each((_, a) => {
+          const name = cleanText($(a).text());
+          const profileUrl = tryResolveCcsHref($(a).attr('href'), pageUrl);
+          if (name) staffList.push({ name, affiliation: '', profileUrl });
+        });
+      }
+      return;
+    }
+    if (/^(?:開講学部|対象学部|学部・?学科|開講学科|対象学科|開設学部)$/.test(label)) {
+      if (!department) department = cleanText(value);
+      addMeta(label, cleanText(value));
+      return;
+    }
+    if (/^(?:科目区分|科目分類|分類|履修区分)$/.test(label)) {
+      if (!category) category = cleanText(value);
+      addMeta(label, cleanText(value));
+      return;
+    }
+    if (/^(?:授業形態|講義形態|実施形態|授業形式)$/.test(label)) {
+      if (!format) format = cleanText(value);
+      addMeta(label, cleanText(value));
+      return;
+    }
+
+    if (/^(?:教科書|参考書|テキスト|教科書・?参考書)$/.test(label)) {
+      const lines = value
+        .split('\n')
+        .map((l) => l.replace(/^[・•●■▪\-\s]+/, '').trim())
+        .filter((l) => l && !/登録されている.*はありません|^[-ー―なし]+$/.test(l));
+      if (lines.length > 0) {
+        for (const line of lines) {
+          textbooks.push({ category: label, title: line });
+        }
+        return;
+      }
+    }
+
+    const isNarrativeLabel =
+      /概要|目的|ねらい|目標|到達|内容|評価|フィードバック|事前|事後|予習|復習|学習|計画|注意|備考|オフィスアワー|連絡|メッセージ|指導方法|参考|文献|その他/.test(
+        label
+      );
+    const isShortMetadata = !isNarrativeLabel && !value.includes('\n') && value.length <= 48;
+
+    if (isShortMetadata) {
+      addMeta(label, cleanText(value));
+    } else {
+      addSection(label, value);
+    }
+  };
+
+  // Explicit staff guide block (shared with JP03001)
+  $scope.find('#ctl00_ContentMain_ctlPanelStaffGuideContents section.teacher').each((_, el) => {
+    const $teacher = $(el);
+    const $nameLink = $teacher.find('h3 a').first();
+    const name = cleanText($nameLink.text() || $teacher.find('h3').first().text());
+    const profileUrl = tryResolveCcsHref($nameLink.attr('href'), pageUrl);
+    const affiliation = extractHtmlWithNewlines($, $teacher.children('p').first()).replace(/\n+/g, ' · ');
+    if (name) {
+      staffList.push({ name, affiliation, profileUrl });
+    }
+  });
+
+  // Explicit theme list (shared with JP03001)
+  const $explicitThemes = $scope.find('#ctl00_ContentMain_ctlPanelThemeList ol > li, #ctl00_ContentMain_themelist > li');
+  if ($explicitThemes.length > 0) {
+    $explicitThemes.each((idx, li) => {
+      const numText = cleanText($(li).find('.num').first().text());
+      const contentText = cleanText($(li).find('.theme_content').first().text());
+      if (numText || contentText) {
+        scheduleItems.push({
+          index: idx + 1,
+          label: numText || `第${idx + 1}回`,
+          theme: contentText || numText,
+          detail: '',
+          prep: '',
+        });
+        return;
+      }
+      const raw = extractHtmlWithNewlines($, $(li));
+      if (!raw) return;
+      const m = raw.match(/^(第?\d+回)\s*(.*)$/s);
+      scheduleItems.push({
+        index: idx + 1,
+        label: m ? m[1] : `第${idx + 1}回`,
+        theme: m ? (m[2].trim() || raw) : raw,
+        detail: '',
+        prep: '',
+      });
+    });
+  }
+
+  // Explicit textbook grid (#ctl00_ContentMain_ctlGridSyoseki)
+  const $explicitBooks = $scope.find('#ctl00_ContentMain_ctlGridSyoseki');
+  if ($explicitBooks.length > 0) {
+    consumedTables.add($explicitBooks.get(0));
+    const parsedBooks = parseSyllabusTextbookTable($, $explicitBooks);
+    if (parsedBooks) textbooks.push(...parsedBooks);
+  }
+
+  // Walk tables in DOM order
+  $scope.find('table').each((_, tbl) => {
+    if (consumedTables.has(tbl)) return;
+    const $tbl = $(tbl);
+    if ($tbl.closest('header, nav, footer, .header, .gnav, .side-menu, #side_menu').length > 0) return;
+
+    // Standalone structured tables (schedule / evaluation / textbook) when innermost
+    if ($tbl.find('table').length === 0) {
+      if (scheduleItems.length === 0) {
+        const parsedSchedule = parseSyllabusScheduleTable($, $tbl);
+        if (parsedSchedule) {
+          scheduleItems = parsedSchedule;
+          consumedTables.add(tbl);
+          return;
+        }
+      }
+      if (evaluationItems.length === 0) {
+        const parsedEval = parseSyllabusEvaluationTable($, $tbl);
+        if (parsedEval) {
+          evaluationItems = parsedEval;
+          consumedTables.add(tbl);
+          return;
+        }
+      }
+      if (textbooks.length === 0) {
+        const parsedBooks = parseSyllabusTextbookTable($, $tbl);
+        if (parsedBooks) {
+          textbooks.push(...parsedBooks);
+          consumedTables.add(tbl);
+          return;
+        }
+      }
+    }
+
+    // Parse key-value rows (supporting multiple th/td pairs per row, stacked 1-cell th/td rows, and nested tables)
+    let matchedKvRows = 0;
+    const processLabelValueCell = (label, $valCell) => {
+      const $nestedTables = $valCell.find('table');
+      if ($nestedTables.length > 0) {
+        $nestedTables.each((___, nt) => consumedTables.add(nt));
+        const $firstNested = $nestedTables.first();
+        if (/計画|スケジュール/.test(label) && scheduleItems.length === 0) {
+          const parsedSchedule = parseSyllabusScheduleTable($, $firstNested);
+          if (parsedSchedule) {
+            scheduleItems = parsedSchedule;
+            return;
+          }
+        }
+        if (/評価/.test(label) && evaluationItems.length === 0) {
+          const parsedEval = parseSyllabusEvaluationTable($, $firstNested);
+          if (parsedEval) {
+            evaluationItems = parsedEval;
+          }
+        }
+        if (/教科書|参考書|書籍|テキスト/.test(label)) {
+          const parsedBooks = parseSyllabusTextbookTable($, $firstNested);
+          if (parsedBooks) {
+            textbooks.push(...parsedBooks);
+            return;
+          }
+        }
+
+        // Fallback: extract text outside nested tables + add nested table into extraTables
+        const $valClone = $valCell.clone();
+        $valClone.find('table').remove();
+        const outerText = extractHtmlWithNewlines($, $valClone);
+        if (outerText) {
+          assignHeroOrClassify(label, outerText, $valCell);
+        }
+
+        const rows = [];
+        $firstNested.find('tr').each((___, ntr) => {
+          const rowCells = $(ntr)
+            .children('th, td')
+            .map((____, nc) => ({
+              text: extractHtmlWithNewlines($, $(nc)),
+              isHeader: nc.tagName?.toLowerCase() === 'th',
+              url: null,
+              postback: null,
+            }))
+            .get();
+          if (rowCells.some((c) => c.text)) rows.push(rowCells);
+        });
+        if (rows.length > 0 && !(evaluationItems.length > 0 && /評価/.test(label))) {
+          extraTables.push({ title: label, rows });
+        }
+        return;
+      }
+
+      // Check <ol>/<ul> schedule inside cell
+      if (/計画|スケジュール/.test(label) && scheduleItems.length === 0 && $valCell.find('li').length >= 2) {
+        $valCell.find('li').each((idx, li) => {
+          const raw = extractHtmlWithNewlines($, $(li));
+          if (!raw) return;
+          const m = raw.match(/^(第?\d+回)\s*(.*)$/s);
+          scheduleItems.push({
+            index: idx + 1,
+            label: m ? m[1] : `第${idx + 1}回`,
+            theme: m ? (m[2].trim() || raw) : raw,
+            detail: '',
+            prep: '',
+          });
+        });
+        return;
+      }
+
+      const valText = extractHtmlWithNewlines($, $valCell);
+      assignHeroOrClassify(label, valText, $valCell);
+    };
+
+    const trList = $tbl.children('thead, tbody, tfoot').children('tr').add($tbl.children('tr')).toArray();
+    for (let rIdx = 0; rIdx < trList.length; rIdx++) {
+      const $cells = $(trList[rIdx]).children('th, td');
+      if ($cells.length === 1 && rIdx + 1 < trList.length) {
+        const $single = $($cells[0]);
+        const isHeadingCell =
+          $single.get(0)?.tagName?.toLowerCase() === 'th' ||
+          /(?:^|\s)(?:title|label|header|head|item_name|tname)(?:\s|$)/i.test($single.attr('class') || '');
+        const $nextCells = $(trList[rIdx + 1]).children('th, td');
+        if (isHeadingCell && $nextCells.length === 1 && $nextCells.get(0)?.tagName?.toLowerCase() === 'td') {
+          const label = cleanText($single.text());
+          if (label) {
+            processLabelValueCell(label, $($nextCells[0]));
+            matchedKvRows++;
+            rIdx++;
+            continue;
+          }
+        }
+      }
+      if ($cells.length < 2) continue;
+
+      let i = 0;
+      while (i + 1 < $cells.length) {
+        const $labelCell = $($cells[i]);
+        const $valCell = $($cells[i + 1]);
+        const labelIsKey =
+          $labelCell.get(0)?.tagName?.toLowerCase() === 'th' ||
+          /(?:^|\s)(?:title|label|header|head|item_name|tname)(?:\s|$)/i.test($labelCell.attr('class') || '') ||
+          $cells.length === 2;
+        const valIsKey = $valCell.get(0)?.tagName?.toLowerCase() === 'th';
+
+        if (!labelIsKey || valIsKey) {
+          i++;
+          continue;
+        }
+
+        const label = cleanText($labelCell.text());
+        if (!label) {
+          i += 2;
+          continue;
+        }
+
+        processLabelValueCell(label, $valCell);
+        matchedKvRows++;
+        i += 2;
+      }
+    }
+
+    if (matchedKvRows > 0) {
+      consumedTables.add(tbl);
+    } else if ($tbl.find('table').length === 0) {
+      const rows = [];
+      $tbl.find('tr').each((__, tr) => {
+        const rowCells = $(tr)
+          .children('th, td')
+          .map((___, cell) => {
+            const $cell = $(cell);
+            const a = $cell.find('a').first();
+            const action = extractActionFromElement($, a, pageUrl);
+            return {
+              text: extractHtmlWithNewlines($, $cell),
+              isHeader: cell.tagName?.toLowerCase() === 'th',
+              url: action.url,
+              postback: action.postback,
+            };
+          })
+          .get();
+        if (rowCells.some((c) => c.text)) rows.push(rowCells);
+      });
+      if (rows.length > 0) {
+        extraTables.push({ title: '', rows });
+      }
+      consumedTables.add(tbl);
+    }
+  });
+
+  // Also extract <dl><dt>...</dt><dd>...</dd></dl> if present
+  $scope.find('dl').each((_, dl) => {
+    const $dl = $(dl);
+    if ($dl.closest('table, header, nav, footer').length > 0) return;
+    $dl.children('dt').each((__, dt) => {
+      const label = cleanText($(dt).text());
+      const $dd = $(dt).next('dd');
+      if (!$dd.length) return;
+      const val = extractHtmlWithNewlines($, $dd);
+      assignHeroOrClassify(label, val, $dd);
+    });
+  });
+
+  // Also extract <section> blocks with h3/h4 headings outside tables
+  $scope.find('section').each((_, sec) => {
+    const $sec = $(sec);
+    if ($sec.closest('table, header, nav, footer').length > 0) return;
+    if ($sec.hasClass('teacher')) return;
+    const $heading = $sec.children('h2, h3, h4').first();
+    if (!$heading.length) return;
+    const label = cleanText($heading.text());
+    const $clone = $sec.clone();
+    $clone.children('h2, h3, h4').first().remove();
+    const val = extractHtmlWithNewlines($, $clone);
+    if (label && val) {
+      assignHeroOrClassify(label, val, $sec);
+    }
+  });
+
+  // Derive evaluation percentage breakdown from evaluation section text if not already extracted from a table
+  if (evaluationItems.length === 0) {
+    const evalSec = sections.find((s) => s.group === 'evaluation' && /評価/.test(s.title));
+    if (evalSec) {
+      evaluationItems = parseEvaluationWeightsFromText(evalSec.body);
+    }
+  }
+
+  return {
+    url: pageUrl,
+    title: title || 'シラバス',
+    courseCode,
+    year,
+    term,
+    credits,
+    schedule,
+    room,
+    instructor: instructor || staffList.map((s) => s.name).filter(Boolean).join(' / '),
+    department,
+    category,
+    format,
+    metaItems,
+    sections,
+    evaluationItems,
+    scheduleItems,
+    textbooks,
+    staffList,
+    extraTables: extraTables.slice(0, 6),
+  };
+}
+
 export function parseCalendarPage(html, pageUrl = CCS_CALENDAR_URL) {
   const $ = cheerio.load(html);
   const $cells = $('#ctl00_ContentMain_ctlTbody td');
@@ -3491,230 +4019,6 @@ export function parseNoticeDetailPage(html, pageUrl = '') {
     body,
     attachments,
     links,
-  };
-}
-
-function extractMinutePaperError($) {
-  const errSelectors = [
-    '#ctl00_ContentMain_ctlLabelErr',
-    '#ctl00_ContentMain_ctlLabelError',
-    '#ctl00_ContentMain_ctlValidationSummary',
-    '.err_msg',
-    '.error_msg',
-  ];
-  for (const sel of errSelectors) {
-    const t = cleanText($(sel).text());
-    if (t) return t;
-  }
-  let cautionErr = '';
-  $('#ctl00_ContentMain_ctlInputArea .caution, #ctl00_ContentMain .caution').each((_, el) => {
-    if (cautionErr) return;
-    if ($(el).find('#ctl00_ContentMain_ctlAnswerStatus').length > 0) return;
-    const t = cleanText($(el).text());
-    if (t && !/未回答|回答済/.test(t) && /エラー|入力してください|選択してください|超えて|できません|必須|期限/.test(t)) {
-      cautionErr = t;
-    }
-  });
-  return cautionErr || null;
-}
-
-function findMinutePaperConfirmAction($, pageUrl) {
-  const preferredSelectors = [
-    '#ctl00_ContentMain_ctlKakuninEntry',
-    '#ctl00_ContentMain_ctlConfirmEntry',
-    '#ctl00_ContentMain_ctlBtnEntry',
-    '#ctl00_ContentMain_ctlEntry',
-    '#ctl00_ContentMain_ctlSubmit',
-  ];
-  for (const sel of preferredSelectors) {
-    const $el = $(sel).first();
-    if ($el.length === 0) continue;
-    const pb = parsePostbackCall($el.attr('onclick') || $el.attr('href') || '');
-    if (pb) return { postback: pb };
-    const name = $el.attr('name');
-    if (name) return { submitName: name, submitValue: $el.attr('value') || '登録' };
-  }
-
-  let found = null;
-  $('[id*="ContentMain"] a, [id*="ContentMain"] input[type="submit"], [id*="ContentMain"] button').each((_, el) => {
-    if (found) return;
-    const $el = $(el);
-    const id = $el.attr('id') || '';
-    if (/ctlInputEntry|Clear|Back|Cancel|Return/i.test(id)) return;
-    const text = cleanText($el.text() || $el.attr('value') || '');
-    if (!text || /戻る|キャンセル|修正|クリア/.test(text)) return;
-    if (/登録|送信|回答|確定|完了|提出|削除/.test(text)) {
-      const pb = parsePostbackCall($el.attr('onclick') || $el.attr('href') || '');
-      if (pb) {
-        found = { postback: pb };
-      } else if ($el.attr('name')) {
-        found = { submitName: $el.attr('name'), submitValue: $el.attr('value') || text };
-      }
-    }
-  });
-  return found;
-}
-
-export function parseMinutePaperPage(html, pageUrl = '') {
-  const $ = cheerio.load(html);
-  const rawTypeTitle = cleanText($('#ctl00_ContentMain_ctlLabelMeisyouTitle').text());
-  const typeLabel = rawTypeTitle.replace(/名称$/, '').trim() || 'MinutePaper';
-  const title = cleanText($('#ctl00_ContentMain_ctlLabelMeisyo').text()) || typeLabel;
-  const $naiyo = $('#ctl00_ContentMain_ctlLabelNaiyo').first();
-  const rawDescription = $naiyo.length ? extractHtmlWithNewlines($, $naiyo) : '';
-  const description = rawDescription === '・' ? '' : rawDescription;
-  const startDate = cleanText($('#ctl00_ContentMain_ctlLabelStdate').text());
-  const dueDate = cleanText($('#ctl00_ContentMain_ctlLabelEddate').text());
-  const author = cleanText($('#ctl00_ContentMain_ctlLabelEditUser').text());
-  const answerWay = cleanText($('#ctl00_ContentMain_ctlLabelAnswerWay').text());
-  const statusText = cleanText($('#ctl00_ContentMain_ctlAnswerStatus').text());
-  const alreadyAnswered = /回答済|提出済/.test(statusText);
-
-  const $panel =
-    $('#ctl00_ContentMain_ctlPanelContents').length > 0
-      ? $('#ctl00_ContentMain_ctlPanelContents')
-      : $('#ctl00_ContentMain_ctlInputArea');
-
-  const fields = [];
-  const radioGroups = new Map();
-
-  // Detect maxLength hint (e.g. "※3000文字まで入力可能です。")
-  const panelText = cleanText($panel.text());
-  const maxLenMatch = panelText.match(/(\d+)\s*文字まで/);
-  const defaultMaxLen = maxLenMatch ? Number(maxLenMatch[1]) : 3000;
-
-  // Radios
-  $panel.find('input[type="radio"][name]').each((_, el) => {
-    const $el = $(el);
-    const name = $el.attr('name');
-    if (!name) return;
-    const id = $el.attr('id') || '';
-    const value = $el.attr('value') ?? '';
-    const checked = $el.is(':checked') || $el.attr('checked') !== undefined;
-    let optLabel = '';
-    if (id) {
-      optLabel = cleanText($panel.find(`label[for="${id}"]`).first().text());
-    }
-    if (!optLabel) {
-      optLabel = cleanText($el.parent('label').text() || $el.next('label, span').text() || value);
-    }
-    if (!radioGroups.has(name)) {
-      const group = { kind: 'radio', name, label: answerWay || '選択', value: '', options: [] };
-      radioGroups.set(name, group);
-      fields.push(group);
-    }
-    const group = radioGroups.get(name);
-    group.options.push({ value, label: optLabel, checked });
-    if (checked) group.value = value;
-  });
-
-  // Checkboxes
-  $panel.find('input[type="checkbox"][name]').each((_, el) => {
-    const $el = $(el);
-    const name = $el.attr('name');
-    if (!name) return;
-    const id = $el.attr('id') || '';
-    const value = $el.attr('value') ?? 'on';
-    const checked = $el.is(':checked') || $el.attr('checked') !== undefined;
-    let optLabel = '';
-    if (id) {
-      optLabel = cleanText($panel.find(`label[for="${id}"]`).first().text());
-    }
-    if (!optLabel) {
-      optLabel = cleanText($el.parent('label').text() || $el.next('label, span').text() || name);
-    }
-    fields.push({ kind: 'checkbox', name, id, value, label: optLabel, checked });
-  });
-
-  // Selects
-  $panel.find('select[name]').each((_, el) => {
-    const $el = $(el);
-    const name = $el.attr('name');
-    if (!name) return;
-    const options = [];
-    let selectedVal = '';
-    $el.find('option').each((__, opt) => {
-      const $opt = $(opt);
-      const val = $opt.attr('value') ?? cleanText($opt.text());
-      const lbl = cleanText($opt.text());
-      if ($opt.is(':selected') || $opt.attr('selected') !== undefined) {
-        selectedVal = val;
-      }
-      options.push({ value: val, label: lbl });
-    });
-    if (!selectedVal && options[0]) selectedVal = options[0].value;
-    fields.push({ kind: 'select', name, label: '選択', value: selectedVal, options });
-  });
-
-  // Text inputs (excluding submit_dummy)
-  $panel.find('input[type="text"][name]').each((_, el) => {
-    const $el = $(el);
-    const name = $el.attr('name');
-    if (!name || name === 'submit_dummy') return;
-    fields.push({
-      kind: 'text',
-      name,
-      id: $el.attr('id') || '',
-      label: 'その他・自由記入',
-      value: $el.attr('value') || '',
-    });
-  });
-
-  // Textareas
-  $panel.find('textarea[name]').each((_, el) => {
-    const $el = $(el);
-    const name = $el.attr('name');
-    if (!name) return;
-    const ml = Number($el.attr('maxlength')) || defaultMaxLen;
-    fields.push({
-      kind: 'textarea',
-      name,
-      id: $el.attr('id') || '',
-      label: '回答',
-      value: $el.text() || '',
-      maxLength: ml,
-    });
-  });
-
-  // Entry submit action
-  let entryAction = null;
-  const $entryBtn = $('#ctl00_ContentMain_ctlInputEntry').first();
-  if ($entryBtn.length > 0) {
-    const pb = parsePostbackCall($entryBtn.attr('onclick') || $entryBtn.attr('href') || '');
-    if (pb) entryAction = { postback: pb };
-    else if ($entryBtn.attr('name')) {
-      entryAction = { submitName: $entryBtn.attr('name'), submitValue: $entryBtn.attr('value') || '確認画面へ' };
-    }
-  } else {
-    $('[id*="ContentMain"] a, [id*="ContentMain"] input[type="submit"]').each((_, el) => {
-      if (entryAction) return;
-      const $el = $(el);
-      const text = cleanText($el.text() || $el.attr('value') || '');
-      if (/確認画面へ|回答する|送信|登録/.test(text)) {
-        const pb = parsePostbackCall($el.attr('onclick') || $el.attr('href') || '');
-        if (pb) entryAction = { postback: pb };
-        else if ($el.attr('name')) {
-          entryAction = { submitName: $el.attr('name'), submitValue: $el.attr('value') || text };
-        }
-      }
-    });
-  }
-
-  return {
-    url: pageUrl,
-    typeLabel,
-    title,
-    description,
-    startDate,
-    dueDate,
-    author,
-    answerWay,
-    statusText,
-    alreadyAnswered,
-    fields,
-    canSubmit: Boolean(entryAction && fields.length > 0),
-    errorMessage: extractMinutePaperError($),
-    _entryAction: entryAction,
   };
 }
 

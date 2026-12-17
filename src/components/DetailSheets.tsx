@@ -495,7 +495,7 @@ export function LiveReaderSheet({
   canGoBack: boolean;
   onBack: () => void;
   onClose: () => void;
-  onNavigate: (url?: string | null, postback?: PostbackAction | null) => void;
+  onNavigate: (url?: string | null, postback?: PostbackAction | null, options?: { label?: string }) => void;
 }) {
   return (
     <BottomSheet open={open} onClose={onClose} wide>
@@ -577,7 +577,7 @@ export function LiveReaderSheet({
                               {cell.url || cell.postback ? (
                                 <button
                                   type="button"
-                                  onClick={() => onNavigate(cell.url, cell.postback)}
+                                  onClick={() => onNavigate(cell.url, cell.postback, { label: cell.text })}
                                   style={{ textDecoration: 'underline', textAlign: 'left', fontWeight: 600 }}
                                 >
                                   {cell.text || '開く'}
@@ -604,7 +604,7 @@ export function LiveReaderSheet({
                       key={`${act.label}-${idx}`}
                       type="button"
                       whileTap={{ scale: 0.96 }}
-                      onClick={() => onNavigate(act.url, act.postback)}
+                      onClick={() => onNavigate(act.url, act.postback, { label: act.label })}
                       className="tag"
                       style={{ padding: '7px 12px', fontSize: 12 }}
                     >

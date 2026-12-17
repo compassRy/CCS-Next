@@ -1,6 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import {
+  ArrowDown,
   Bell,
   CalendarDays,
   Home,
@@ -13,7 +14,17 @@ import {
   Settings,
   Sun,
 } from 'lucide-react';
-import { isDirectCcsSubmissionUrl, isMinutePaperUrl } from './utils/ccsLinks';
+import { isDirectCcsSubmissionUrl, isSyllabusUrl } from './utils/ccsLinks';
+import {
+  buildSkippedEntryKey,
+  loadSkippedEntries,
+  loadTuitionSettings,
+  saveSkippedEntries,
+  saveTuitionSettings,
+  type SkippedClassEntry,
+  type TuitionSettings,
+} from './utils/skippedTuition';
+import { usePullToRefresh } from './utils/usePullToRefresh';
 import { isRecentNotificationDate } from './utils/dates';
 import {
   parseSavedThemeAppearance,
@@ -69,9 +80,6 @@ const NoticeDetailSheet = lazy(() =>
 const UpdatesOverlaySheet = lazy(() =>
   import('./components/UpdatesOverlaySheet').then((m) => ({ default: m.UpdatesOverlaySheet }))
 );
-const MinutePaperSheet = lazy(() =>
-  import('./components/MinutePaperSheet').then((m) => ({ default: m.MinutePaperSheet }))
-);
 const CreditsSheet = lazy(() =>
   import('./components/CreditsSheet').then((m) => ({ default: m.CreditsSheet }))
 );
@@ -80,6 +88,9 @@ const ShareSheet = lazy(() =>
 );
 const ChangelogSheet = lazy(() =>
   import('./components/ChangelogSheet').then((m) => ({ default: m.ChangelogSheet }))
+);
+const SyllabusSheet = lazy(() =>
+  import('./components/SyllabusSheet').then((m) => ({ default: m.SyllabusSheet }))
 );
 import type {
   AppTab,
@@ -95,11 +106,11 @@ import type {
   DayKey,
   MenuLinkItem,
   MessageFolder,
-  MinutePaperFormData,
   NoticeDetailData,
   NoticeItem,
   PortalPayload,
   PostbackAction,
+  SyllabusData,
   ThemeAppearance,
   ThemeColorId,
 } from './types';
@@ -236,15 +247,21 @@ export function App() {
   const [readerOpen, setReaderOpen] = useState(false);
   const [readerLoading, setReaderLoading] = useState(false);
   const [readerHistory, setReaderHistory] = useState<CleanDocument[]>([]);
-  const [minutePaperOpen, setMinutePaperOpen] = useState(false);
-  const [minutePaperUrl, setMinutePaperUrl] = useState<string | null>(null);
-  const [minutePaperLoading, setMinutePaperLoading] = useState(false);
-  const [minutePaperForm, setMinutePaperForm] = useState<MinutePaperFormData | null>(null);
-  const [minutePaperError, setMinutePaperError] = useState<string | null>(null);
   const [creditsOpen, setCreditsOpen] = useState(false);
   const [creditsLoading, setCreditsLoading] = useState(false);
   const [creditsData, setCreditsData] = useState<CreditsGradesData | null>(null);
   const [creditsError, setCreditsError] = useState<string | null>(null);
+  const [syllabusOpen, setSyllabusOpen] = useState(false);
+  const [syllabusUrl, setSyllabusUrl] = useState<string | null>(null);
+  const [syllabusLoading, setSyllabusLoading] = useState(false);
+  const [syllabusError, setSyllabusError] = useState<string | null>(null);
+  const [syllabusCache, setSyllabusCache] = useState<Record<string, SyllabusData>>({});
+  const [skippedEntries, setSkippedEntries] = useState<SkippedClassEntry[]>(() =>
+    loadSkippedEntries(portal?.profile.loginId)
+  );
+  const [tuitionSettings, setTuitionSettings] = useState<TuitionSettings>(() =>
+    loadTuitionSettings(portal?.profile.loginId, portal?.profile.department)
+  );
   const [shareOpen, setShareOpen] = useState(false);
   const [changelogOpen, setChangelogOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
@@ -255,6 +272,7 @@ export function App() {
     keys: string[];
   }>({ messages: [], notices: [], keys: [] });
   const updatesCheckedRef = useRef(false);
+  const mainContentRef = useRef<HTMLElement | null>(null);
   const [isDesktop, setIsDesktop] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.matchMedia('(min-width: 1024px)').matches : false
   );
@@ -598,6 +616,8 @@ export function App() {
     }
     setActiveCourse(null);
     setCourseDetailCache({});
+    setSyllabusCache({});
+    setSyllabusOpen(false);
     setCalendarCache({});
     setCalendarError(null);
     setMessagesCache({});
@@ -620,6 +640,8 @@ export function App() {
     setPortal(null);
     setActiveCourse(null);
     setCourseDetailCache({});
+    setSyllabusCache({});
+    setSyllabusOpen(false);
     setSelectedNotice(null);
     setReaderOpen(false);
     setReaderHistory([]);
@@ -645,6 +667,7 @@ export function App() {
       setPortal(normalized);
       saveCachedPortal(normalized);
       setCourseDetailCache({});
+      setSyllabusCache({});
       setCalendarCache({});
       void loadCalendar(calendarYm, { force: true, silent: true });
       if (activeCourse?.url) {
@@ -662,6 +685,90 @@ export function App() {
       setRefreshing(false);
     }
   };
+
+  const anySheetOpen = Boolean(
+    selectedNotice ||
+      syllabusOpen ||
+      creditsOpen ||
+      messageDetailOpen ||
+      readerOpen ||
+      shareOpen ||
+      changelogOpen ||
+      feedbackOpen ||
+      installSheetOpen ||
+      updatesOverlayOpen
+  );
+
+  const {
+    pullDistance,
+    isPulling,
+    isReady: pullRefreshReady,
+  } = usePullToRefresh({
+    containerRef: mainContentRef,
+    refreshing,
+    disabled: anySheetOpen,
+    enabled: Boolean(portal),
+    onRefresh: () => {
+      void handleRefresh();
+    },
+  });
+
+  useEffect(() => {
+    setSkippedEntries(loadSkippedEntries(portal?.profile.loginId));
+    setTuitionSettings(loadTuitionSettings(portal?.profile.loginId, portal?.profile.department));
+  }, [portal?.profile.loginId, portal?.profile.department]);
+
+  const handleToggleSkippedCourse = useCallback(
+    (course: CourseItem, dateIso: string, dayClassCount: number) => {
+      const key = buildSkippedEntryKey(dateIso, course.id);
+      const loginId = portal?.profile.loginId;
+      setSkippedEntries((prev) => {
+        const exists = prev.some((item) => item.key === key);
+        const next = exists
+          ? prev.filter((item) => item.key !== key)
+          : [
+              ...prev,
+              {
+                key,
+                date: dateIso,
+                courseId: course.id,
+                courseTitle: course.title,
+                period: course.period,
+                dayClassCount: Math.max(1, dayClassCount),
+                recordedAt: new Date().toISOString(),
+              },
+            ];
+        saveSkippedEntries(next, loginId);
+        return next;
+      });
+    },
+    [portal?.profile.loginId]
+  );
+
+  const handleUpdateTuitionSettings = useCallback(
+    (next: TuitionSettings) => {
+      setTuitionSettings(next);
+      saveTuitionSettings(next, portal?.profile.loginId);
+    },
+    [portal?.profile.loginId]
+  );
+
+  const handleRemoveSkippedEntry = useCallback(
+    (key: string) => {
+      const loginId = portal?.profile.loginId;
+      setSkippedEntries((prev) => {
+        const next = prev.filter((item) => item.key !== key);
+        saveSkippedEntries(next, loginId);
+        return next;
+      });
+    },
+    [portal?.profile.loginId]
+  );
+
+  const handleResetSkippedEntries = useCallback(() => {
+    setSkippedEntries([]);
+    saveSkippedEntries([], portal?.profile.loginId);
+  }, [portal?.profile.loginId]);
 
   const handleToggleAssignment = (id: string) => {
     setPortal((prev) => {
@@ -817,30 +924,6 @@ export function App() {
     }
   };
 
-  const openMinutePaper = async (targetUrl: string) => {
-    setMinutePaperUrl(targetUrl);
-    setMinutePaperOpen(true);
-    setMinutePaperLoading(true);
-    setMinutePaperError(null);
-    setMinutePaperForm(null);
-    try {
-      const res = await fetch(`/api/minutepaper?url=${encodeURIComponent(targetUrl)}`, {
-        credentials: 'same-origin',
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.ok || !data.form) {
-        throw new Error(data.error || 'ミニッツペーパーの読み込みに失敗しました。');
-      }
-      setMinutePaperForm(data.form as MinutePaperFormData);
-    } catch (err) {
-      setMinutePaperError(
-        err instanceof Error ? err.message : 'ミニッツペーパーの読み込みに失敗しました。'
-      );
-    } finally {
-      setMinutePaperLoading(false);
-    }
-  };
-
   const openCreditsSheet = async (targetUrl?: string | null) => {
     setCreditsOpen(true);
     setCreditsLoading(true);
@@ -862,17 +945,62 @@ export function App() {
     }
   };
 
+  const openSyllabus = useCallback(
+    async (targetUrl: string, force = false) => {
+      if (!portal || portal.mode !== 'live' || !targetUrl) return;
+      setSyllabusUrl(targetUrl);
+      setSyllabusOpen(true);
+      setSyllabusError(null);
+      if (!force && syllabusCache[targetUrl]) {
+        setSyllabusLoading(false);
+        return;
+      }
+      setSyllabusLoading(true);
+      try {
+        const res = await fetch(`/api/syllabus?url=${encodeURIComponent(targetUrl)}`, {
+          credentials: 'same-origin',
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok || !data.syllabus) {
+          throw new Error(data.error || 'シラバスの読み込みに失敗しました。');
+        }
+        setSyllabusCache((prev) => ({
+          ...prev,
+          [targetUrl]: data.syllabus as SyllabusData,
+        }));
+      } catch (err) {
+        setSyllabusError(err instanceof Error ? err.message : 'シラバスの読み込みに失敗しました。');
+      } finally {
+        setSyllabusLoading(false);
+      }
+    },
+    [portal, syllabusCache]
+  );
+
+  const syllabusFallbackCourse = useMemo(() => {
+    if (!syllabusUrl) return null;
+    if (activeCourse?.url && courseDetailCache[activeCourse.url]?.syllabusUrl === syllabusUrl) {
+      return activeCourse;
+    }
+    const idMatch = syllabusUrl.match(/[?&]jugyou_id=([^&#]+)/i);
+    const jugyouId = idMatch ? decodeURIComponent(idMatch[1]) : '';
+    if (!jugyouId) return null;
+    if (activeCourse?.url?.includes(`jugyou_id=${jugyouId}`)) return activeCourse;
+    return portal?.courses.find((c) => c.url?.includes(`jugyou_id=${jugyouId}`)) || null;
+  }, [syllabusUrl, activeCourse, courseDetailCache, portal?.courses]);
+
   const handleOpenLiveLink = async (
     url?: string | null,
-    postback?: PostbackAction | null
+    postback?: PostbackAction | null,
+    options?: { raw?: boolean; label?: string }
   ) => {
     if (!portal) return;
-    if (!postback && url && isMinutePaperUrl(url)) {
+    if (!options?.raw && !postback && url && isSyllabusUrl(url)) {
       setReaderOpen(false);
-      void openMinutePaper(url);
+      void openSyllabus(url);
       return;
     }
-    if (!postback && url && isDirectCcsSubmissionUrl(url)) {
+    if (!postback && url && isDirectCcsSubmissionUrl(url, options?.label)) {
       window.open(url, '_blank', 'noopener,noreferrer');
       return;
     }
@@ -1325,7 +1453,50 @@ export function App() {
                 </header>
 
                 {/* Main View Area */}
-                <main className="app-content">
+                <main ref={mainContentRef} className="app-content">
+                  <div
+                    aria-live="polite"
+                    style={{
+                      height: refreshing ? 44 : pullDistance > 0 ? Math.max(0, pullDistance * 0.72) : 0,
+                      opacity: refreshing ? 1 : pullDistance > 8 ? Math.min(1, pullDistance / 36) : 0,
+                      overflow: 'hidden',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      transition: isPulling
+                        ? 'none'
+                        : 'height 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease',
+                      pointerEvents: 'none',
+                    }}
+                  >
+                    <div
+                      className={`tag ${pullRefreshReady || refreshing ? 'tag-solid' : ''}`}
+                      style={{
+                        padding: '5px 12px',
+                        fontSize: 11.5,
+                        marginBottom: 8,
+                        transition: 'background-color 0.16s ease, color 0.16s ease',
+                      }}
+                    >
+                      {refreshing ? (
+                        <>
+                          <RefreshCw size={12} className="spin" />
+                          <span>更新中...</span>
+                        </>
+                      ) : (
+                        <>
+                          <ArrowDown
+                            size={12}
+                            style={{
+                              transform: pullRefreshReady ? 'rotate(180deg)' : 'rotate(0deg)',
+                              transition: 'transform 0.18s ease',
+                            }}
+                          />
+                          <span>{pullRefreshReady ? '離して更新' : '引き下げて更新'}</span>
+                        </>
+                      )}
+                    </div>
+                  </div>
                   <div className="app-content-inner">
                     <Suspense fallback={null}>
                       <AnimatePresence mode="wait">
@@ -1376,6 +1547,9 @@ export function App() {
                               void loadCalendar(calendarYm);
                             }}
                             onOpenLiveLink={handleOpenLiveLink}
+                            skippedEntries={skippedEntries}
+                            tuitionSettings={tuitionSettings}
+                            onToggleSkippedCourse={handleToggleSkippedCourse}
                           />
                         </motion.div>
                       ) : activeTab === 'timetable' ? (
@@ -1481,6 +1655,11 @@ export function App() {
                             onOpenMenuLink={handleOpenMenuLink}
                             onOpenCredits={() => void openCreditsSheet()}
                             onOpenShare={() => setShareOpen(true)}
+                            skippedEntries={skippedEntries}
+                            tuitionSettings={tuitionSettings}
+                            onUpdateTuitionSettings={handleUpdateTuitionSettings}
+                            onRemoveSkippedEntry={handleRemoveSkippedEntry}
+                            onResetSkippedEntries={handleResetSkippedEntries}
                             onOpenCurrentLiveDoc={() => {
                               if (portal.cleanDocument) {
                                 setReaderHistory([portal.cleanDocument]);
@@ -1589,25 +1768,6 @@ export function App() {
                 />
               )}
 
-              {minutePaperOpen && (
-                <MinutePaperSheet
-                  open={minutePaperOpen}
-                  loading={minutePaperLoading}
-                  form={minutePaperForm}
-                  error={minutePaperError}
-                  url={minutePaperUrl}
-                  onClose={() => setMinutePaperOpen(false)}
-                  onRetry={() => {
-                    if (minutePaperUrl) void openMinutePaper(minutePaperUrl);
-                  }}
-                  onSubmitted={(updatedForm) => {
-                    if (updatedForm) setMinutePaperForm(updatedForm);
-                    showToast('ミニッツペーパーを送信しました');
-                    void handleRefresh();
-                  }}
-                />
-              )}
-
               {creditsOpen && (
                 <CreditsSheet
                   open={creditsOpen}
@@ -1616,6 +1776,25 @@ export function App() {
                   error={creditsError}
                   onClose={() => setCreditsOpen(false)}
                   onRefresh={() => void openCreditsSheet(creditsData?.url)}
+                />
+              )}
+
+              {syllabusOpen && (
+                <SyllabusSheet
+                  open={syllabusOpen}
+                  loading={syllabusLoading}
+                  syllabus={syllabusUrl ? syllabusCache[syllabusUrl] || null : null}
+                  error={syllabusError}
+                  url={syllabusUrl}
+                  fallbackCourse={syllabusFallbackCourse}
+                  onClose={() => setSyllabusOpen(false)}
+                  onRefresh={() => {
+                    if (syllabusUrl) void openSyllabus(syllabusUrl, true);
+                  }}
+                  onOpenRawReader={(rawUrl) => {
+                    void handleOpenLiveLink(rawUrl, null, { raw: true });
+                  }}
+                  onOpenLiveLink={handleOpenLiveLink}
                 />
               )}
 

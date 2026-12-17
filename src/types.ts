@@ -157,61 +157,6 @@ export interface NoticeDetailData {
   links: { label: string; url: string }[];
 }
 
-export type MinutePaperField =
-  | {
-      kind: 'textarea';
-      name: string;
-      id?: string;
-      label: string;
-      value: string;
-      maxLength?: number;
-    }
-  | {
-      kind: 'text';
-      name: string;
-      id?: string;
-      label: string;
-      value: string;
-    }
-  | {
-      kind: 'radio';
-      name: string;
-      label: string;
-      value: string;
-      options: { value: string; label: string; checked?: boolean }[];
-    }
-  | {
-      kind: 'checkbox';
-      name: string;
-      id?: string;
-      value: string;
-      label: string;
-      checked: boolean;
-    }
-  | {
-      kind: 'select';
-      name: string;
-      label: string;
-      value: string;
-      options: { value: string; label: string }[];
-    };
-
-export interface MinutePaperFormData {
-  url: string;
-  typeLabel: string;
-  title: string;
-  description: string;
-  startDate: string;
-  dueDate: string;
-  author: string;
-  answerWay: string;
-  statusText: string;
-  alreadyAnswered: boolean;
-  fields: MinutePaperField[];
-  canSubmit: boolean;
-  errorMessage?: string | null;
-}
-
 export interface CreditsCategoryItem {
   name: string;
   required: number | null;
@@ -474,4 +419,64 @@ export interface CalendarMonthData {
   hasThisMonth: boolean;
   annualPdfUrl: string | null;
   days: CalendarDayItem[];
+}
+
+export interface SyllabusMetaItem {
+  label: string;
+  value: string;
+}
+
+export interface SyllabusSection {
+  id: string;
+  group: 'overview' | 'evaluation' | 'study' | 'other';
+  title: string;
+  body: string;
+}
+
+export interface SyllabusEvaluationItem {
+  label: string;
+  weight: number | null;
+  weightText: string;
+  detail: string;
+}
+
+export interface SyllabusScheduleItem {
+  index: number;
+  label: string;
+  theme: string;
+  detail: string;
+  prep: string;
+}
+
+export interface SyllabusTextbookItem {
+  category: string;
+  title: string;
+}
+
+export interface SyllabusStaffItem {
+  name: string;
+  affiliation: string;
+  profileUrl?: string | null;
+}
+
+export interface SyllabusData {
+  url: string;
+  title: string;
+  courseCode: string;
+  year: string;
+  term: string;
+  credits: string;
+  schedule: string;
+  room: string;
+  instructor: string;
+  department: string;
+  category: string;
+  format: string;
+  metaItems: SyllabusMetaItem[];
+  sections: SyllabusSection[];
+  evaluationItems: SyllabusEvaluationItem[];
+  scheduleItems: SyllabusScheduleItem[];
+  textbooks: SyllabusTextbookItem[];
+  staffList: SyllabusStaffItem[];
+  extraTables: { title: string; rows: CleanTableCell[][] }[];
 }

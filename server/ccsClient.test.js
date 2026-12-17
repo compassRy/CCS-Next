@@ -9,9 +9,9 @@ import {
   parseCreditsGradesPage,
   parseMessageDetailPage,
   parseMessagesListPage,
-  parseMinutePaperPage,
   parseNoticeDetailPage,
   parsePortalPage,
+  parseSyllabusPage,
 } from './ccsClient.js';
 
 const BASE_URL = 'https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Main.aspx';
@@ -1144,44 +1144,6 @@ test('parseNoticeDetailPage extracts TP11011 body, categories, multiple attachme
   assert.deepEqual(parsed.links, [{ label: '予約サイト', url: 'https://example.org/reserve' }]);
 });
 
-test('parseMinutePaperPage extracts JP22002 metadata, textarea, radio options, and submit postback', () => {
-  const html = `
-    <div id="ctl00_ContentMain_ctlInputArea">
-      <table class="grid_list data_list vertical">
-        <tr><th><span id="ctl00_ContentMain_ctlLabelMeisyouTitle">MinutePaper名称</span></th><td><span id="ctl00_ContentMain_ctlLabelMeisyo">12/15課題</span></td></tr>
-        <tr><th>内容</th><td><span id="ctl00_ContentMain_ctlLabelNaiyo">今日の感想を書いてください。<br>200字以上推奨。</span></td></tr>
-        <tr><th>受付開始日</th><td><span id="ctl00_ContentMain_ctlLabelStdate">2026/12/15 10:49</span></td></tr>
-        <tr><th>提出期限</th><td><span id="ctl00_ContentMain_ctlLabelEddate">2026/12/15 13:00</span></td></tr>
-        <tr><th>登録者</th><td><span id="ctl00_ContentMain_ctlLabelEditUser">水野 晶夫</span></td></tr>
-        <tr><th>回答方式</th><td><span id="ctl00_ContentMain_ctlLabelAnswerWay">記述式</span></td></tr>
-        <tr><th>回答</th><td>
-          <span id="ctl00_ContentMain_ctlAnswerStatus">このMinutePaperは未回答です。</span>
-          <div id="ctl00_ContentMain_ctlPanelContents">
-            <textarea name="ctl00$ContentMain$ctlTextInput1" id="ctl00_ContentMain_ctlTextInput1"></textarea>
-            <span>※3000文字まで入力可能です。</span>
-          </div>
-        </td></tr>
-      </table>
-      <a id="ctl00_ContentMain_ctlInputEntry" href="javascript:__doPostBack('ctl00$ContentMain$ctlInputEntry','')">確認画面へ</a>
-    </div>
-  `;
-  const parsed = parseMinutePaperPage(
-    html,
-    'https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Jugyo/JP22002.aspx?jugyou_id=78680&eqkbn=1&eqseq=13'
-  );
-  assert.equal(parsed.typeLabel, 'MinutePaper');
-  assert.equal(parsed.title, '12/15課題');
-  assert.equal(parsed.description, '今日の感想を書いてください。\n200字以上推奨。');
-  assert.equal(parsed.dueDate, '2026/12/15 13:00');
-  assert.equal(parsed.author, '水野 晶夫');
-  assert.equal(parsed.alreadyAnswered, false);
-  assert.equal(parsed.canSubmit, true);
-  assert.equal(parsed.fields.length, 1);
-  assert.equal(parsed.fields[0].kind, 'textarea');
-  assert.equal(parsed.fields[0].name, 'ctl00$ContentMain$ctlTextInput1');
-  assert.equal(parsed.fields[0].maxLength, 3000);
-});
-
 test('parsePortalPage excludes student bulletin and ranking tabs from official BBS notices', () => {
   const html = `
     <div id="ctl00_ContentMain_ctlLeftColumn">
@@ -1257,4 +1219,159 @@ test('parseCreditsGradesPage extracts category credits, GPA, unacquired required
   assert.equal(parsed.remainingText, '卒業まであと100単位です。');
   assert.equal(parsed.records.length, 1);
   assert.equal(parsed.records[0].grade, 'Ｓ');
+});
+
+test('parseSyllabusPage extracts metadata, narrative sections with newlines, evaluation weights, nested schedule, and textbooks', () => {
+  const syllabusUrl = 'https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Jugyo/SL01002.aspx?jugyou_id=78042';
+  const html = `
+    <html><body>
+      <div id="ctl00_ContentMain">
+        <h2 class="page_title">シラバス参照</h2>
+        <table class="data_list">
+          <tr>
+            <th>科目名</th><td>データ表現演習</td>
+            <th>科目ナンバー</th><td>【ＧＤ１３０７】</td>
+          </tr>
+          <tr>
+            <th>年度</th><td>２０２６</td>
+            <th>学期</th><td>秋学期</td>
+          </tr>
+          <tr>
+            <th>単位数</th><td>２</td>
+            <th>曜日・時限</th><td>木曜３限</td>
+          </tr>
+          <tr>
+            <th>教室</th><td>希７０２</td>
+            <th>授業形態</th><td>対面授業</td>
+          </tr>
+          <tr>
+            <th>開講学部</th><td>現代社会学部</td>
+            <th>配当年次</th><td>1年次以上</td>
+          </tr>
+          <tr>
+            <th>担当教員</th>
+            <td><a href="JP30002.aspx?kyoin=001">山田 太郎</a></td>
+            <th>実務経験</th><td>なし</td>
+          </tr>
+        </table>
+
+        <table class="slbs_detail">
+          <tr>
+            <th>講義概要</th>
+            <td>データの収集・加工・可視化を実践的に学びます。<br/>演習を中心に進めます。</td>
+          </tr>
+          <tr>
+            <th>到達目標</th>
+            <td>・適切なグラフを選択できる。<br/>・根拠を持ってデータを説明できる。</td>
+          </tr>
+          <tr>
+            <th>成績評価の方法・基準</th>
+            <td>出席率80%以上を前提とします。<br/>定期試験：60％<br/>レポート：25％<br/>平常点（小テスト）：15％</td>
+          </tr>
+          <tr>
+            <th>事前・事後学習</th>
+            <td>各回60分程度の予習・復習を行ってください。</td>
+          </tr>
+          <tr>
+            <th>授業計画</th>
+            <td>
+              <table>
+                <tr><th>回</th><th>テーマ</th><th>内容</th><th>事前・事後学習</th></tr>
+                <tr><td>1</td><td>ガイダンス</td><td>シラバスの確認と環境構築</td><td>配布資料の通読</td></tr>
+                <tr><td>2</td><td>集計の基礎</td><td>表計算関数とクロス集計</td><td>演習課題1の作成</td></tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+
+        <table id="ctl00_ContentMain_ctlGridSyoseki">
+          <tr><td class="tname">教科書</td><td>『データ表現入門』</td></tr>
+          <tr><td class="tname" rowspan="2">参考書</td><td>『統計グラフの実践』</td></tr>
+          <tr><td>『視覚化ハンドブック』</td></tr>
+        </table>
+      </div>
+    </body></html>
+  `;
+
+  const parsed = parseSyllabusPage(html, syllabusUrl);
+  assert.equal(parsed.title, 'データ表現演習');
+  assert.equal(parsed.courseCode, 'GD1307');
+  assert.equal(parsed.year, '2026');
+  assert.equal(parsed.term, '秋学期');
+  assert.equal(parsed.credits, '2');
+  assert.equal(parsed.schedule, '木曜3限');
+  assert.equal(parsed.room, '希702');
+  assert.equal(parsed.format, '対面授業');
+  assert.equal(parsed.department, '現代社会学部');
+  assert.equal(parsed.instructor, '山田 太郎');
+  assert.equal(parsed.staffList.length, 1);
+  assert.equal(parsed.staffList[0].profileUrl, 'https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Jugyo/JP30002.aspx?kyoin=001');
+
+  assert.ok(parsed.metaItems.some((m) => m.label === '配当年次' && m.value === '1年次以上'));
+  assert.ok(parsed.metaItems.some((m) => m.label === '実務経験' && m.value === 'なし'));
+
+  const overview = parsed.sections.find((s) => s.title === '講義概要');
+  assert.ok(overview);
+  assert.equal(overview.group, 'overview');
+  assert.equal(overview.body, 'データの収集・加工・可視化を実践的に学びます。\n演習を中心に進めます。');
+
+  const study = parsed.sections.find((s) => s.title === '事前・事後学習');
+  assert.ok(study);
+  assert.equal(study.group, 'study');
+
+  assert.equal(parsed.evaluationItems.length, 3);
+  assert.deepEqual(parsed.evaluationItems, [
+    { label: '定期試験', weight: 60, weightText: '60%', detail: '' },
+    { label: 'レポート', weight: 25, weightText: '25%', detail: '' },
+    { label: '平常点（小テスト）', weight: 15, weightText: '15%', detail: '' },
+  ]);
+
+  assert.equal(parsed.scheduleItems.length, 2);
+  assert.deepEqual(parsed.scheduleItems[0], {
+    index: 1,
+    label: '第1回',
+    theme: 'ガイダンス',
+    detail: 'シラバスの確認と環境構築',
+    prep: '配布資料の通読',
+  });
+
+  assert.equal(parsed.textbooks.length, 3);
+  assert.equal(parsed.textbooks[2].category, '参考書');
+  assert.equal(parsed.textbooks[2].title, '『視覚化ハンドブック』');
+});
+
+test('parseSyllabusPage handles stacked 1-cell rows, evaluation table, and <ol> schedule fallback', () => {
+  const html = `
+    <div id="ctl00_ContentMain">
+      <span id="ctl00_ContentMain_ctlJugyouTitle">経済学基礎</span>
+      <table>
+        <tr><th>授業の目的</th></tr>
+        <tr><td>経済の仕組みを基礎から理解します。</td></tr>
+        <tr><th>成績評価</th></tr>
+        <tr><td>
+          <table>
+            <tr><th>評価項目</th><th>割合</th><th>基準</th></tr>
+            <tr><td>中間テスト</td><td>40%</td><td>基礎知識の確認</td></tr>
+            <tr><td>期末試験</td><td>60%</td><td>論述問題</td></tr>
+          </table>
+        </td></tr>
+        <tr><th>授業計画</th></tr>
+        <tr><td>
+          <ol>
+            <li>1回 需要と供給</li>
+            <li>2回 市場均衡</li>
+          </ol>
+        </td></tr>
+      </table>
+    </div>
+  `;
+  const parsed = parseSyllabusPage(html, 'https://ccs2.ngu.ac.jp/CCS2/WebSite/Portal/Jugyo/SL01002.aspx?jugyou_id=10');
+  assert.equal(parsed.title, '経済学基礎');
+  assert.equal(parsed.sections[0].title, '授業の目的');
+  assert.equal(parsed.evaluationItems.length, 2);
+  assert.equal(parsed.evaluationItems[0].label, '中間テスト');
+  assert.equal(parsed.evaluationItems[0].weight, 40);
+  assert.equal(parsed.scheduleItems.length, 2);
+  assert.equal(parsed.scheduleItems[1].label, '2回');
+  assert.equal(parsed.scheduleItems[1].theme, '市場均衡');
 });

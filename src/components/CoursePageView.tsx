@@ -19,7 +19,6 @@ import {
   X,
 } from 'lucide-react';
 import { DAY_META } from '../data/scheduleMeta';
-import { isMinutePaperUrl } from '../utils/ccsLinks';
 import type {
   CourseDetailData,
   CourseItem,
@@ -178,27 +177,6 @@ export function CoursePageView({
     );
 
     if (isLive && task.url) {
-      if (isMinutePaperUrl(task.url)) {
-        return (
-          <button
-            key={task.id}
-            type="button"
-            onClick={() => onOpenLiveLink(task.url, null)}
-            className="card card-interactive"
-            style={{
-              padding: '14px 16px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 8,
-              width: '100%',
-              textAlign: 'left',
-              borderColor: task.isOpen && task.isUnsubmitted ? 'var(--ink)' : undefined,
-            }}
-          >
-            {content}
-          </button>
-        );
-      }
       return (
         <a
           key={task.id}
@@ -1039,6 +1017,55 @@ export function CoursePageView({
               )}
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+                {detail?.syllabusUrl && (
+                  <section>
+                    <div className="section-header">
+                      <span className="section-title">シラバス</span>
+                    </div>
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.985 }}
+                      onClick={() => onOpenLiveLink(detail.syllabusUrl, null)}
+                      className="card card-interactive"
+                      style={{
+                        width: '100%',
+                        padding: '14px 16px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 12,
+                        textAlign: 'left',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+                        <div
+                          style={{
+                            width: 36,
+                            height: 36,
+                            borderRadius: 11,
+                            background: 'var(--inverted-bg)',
+                            color: 'var(--inverted-ink)',
+                            display: 'grid',
+                            placeItems: 'center',
+                            flexShrink: 0,
+                          }}
+                        >
+                          <BookOpen size={17} />
+                        </div>
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontSize: 13.5, fontWeight: 700 }}>シラバス詳細を開く</div>
+                          <div style={{ fontSize: 11.5, color: 'var(--ink-muted)', marginTop: 2 }}>
+                            講義概要・到達目標・成績評価・授業計画
+                          </div>
+                        </div>
+                      </div>
+                      <span className="tag" style={{ flexShrink: 0 }}>
+                        開く →
+                      </span>
+                    </motion.button>
+                  </section>
+                )}
+
                 {attendance.length > 0 && (
                   <section>
                     <div className="section-header">
