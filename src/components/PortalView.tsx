@@ -12,14 +12,13 @@ import {
 } from 'lucide-react';
 import {
   NGU_FACULTY_PRESETS,
+  TUITION_BASIS_DAYS,
   formatNegativeYen,
-  getBasisDays,
   getClassTuitionCost,
   getDailyTuition,
   getFacultyPreset,
   type NguFacultyId,
   type SkippedClassEntry,
-  type TuitionDayBasis,
   type TuitionSettings,
 } from '../utils/skippedTuition';
 import { getYearProgress, type YearProgressMode } from '../utils/yearProgress';
@@ -45,7 +44,7 @@ export function PortalView({
   onOpenCredits,
   onOpenShare,
   skippedEntries = [],
-  tuitionSettings = { facultyId: 'liberal', dayBasis: 'calendar' },
+  tuitionSettings = { facultyId: 'liberal' },
   onUpdateTuitionSettings,
   onRemoveSkippedEntry,
   onResetSkippedEntries,
@@ -65,22 +64,14 @@ export function PortalView({
   const [wasteDetailsOpen, setWasteDetailsOpen] = useState(false);
 
   const activeFacultyPreset = getFacultyPreset(tuitionSettings.facultyId);
-  const currentYear = new Date().getFullYear();
-  const basisDays = getBasisDays(tuitionSettings.dayBasis, currentYear);
-  const dailyTuition = getDailyTuition(activeFacultyPreset.annualTuition, tuitionSettings.dayBasis, currentYear);
+  const dailyTuition = getDailyTuition(activeFacultyPreset.annualTuition);
 
   const entryLosses = useMemo(() => {
-    return skippedEntries.map((entry) => {
-      const entryYear = Number(entry.date.slice(0, 4)) || currentYear;
-      const cost = getClassTuitionCost(
-        activeFacultyPreset.annualTuition,
-        tuitionSettings.dayBasis,
-        entry.dayClassCount,
-        entryYear
-      );
-      return { ...entry, cost };
-    });
-  }, [skippedEntries, activeFacultyPreset.annualTuition, tuitionSettings.dayBasis, currentYear]);
+    return skippedEntries.map((entry) => ({
+      ...entry,
+      cost: getClassTuitionCost(activeFacultyPreset.annualTuition, entry.dayClassCount),
+    }));
+  }, [skippedEntries, activeFacultyPreset.annualTuition]);
 
   const totalWastedYen = useMemo(
     () => entryLosses.reduce((sum, item) => sum + item.cost, 0),
@@ -362,7 +353,7 @@ export function PortalView({
             >
               <div className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)', lineHeight: 1.5 }}>
                 算出基準: 名古屋学院大（{activeFacultyPreset.label}） 年額 ¥
-                {activeFacultyPreset.annualTuition.toLocaleString('ja-JP')} ÷ {basisDays}日 = ¥
+                {activeFacultyPreset.annualTuition.toLocaleString('ja-JP')} ÷ {TUITION_BASIS_DAYS}日 = ¥
                 {Math.round(dailyTuition).toLocaleString('ja-JP')}/日 ÷ 当日の授業数
               </div>
 
@@ -389,32 +380,6 @@ export function PortalView({
                         </button>
                       );
                     })}
-                  </div>
-
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 2 }}>
-                    <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-secondary)' }}>1日の学費の割り方</span>
-                    <div className="year-meter-toggle">
-                      {(
-                        [
-                          { id: 'calendar', label: '365日割り' },
-                          { id: 'class_days', label: '授業日150日割り' },
-                        ] as const
-                      ).map((opt) => (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() =>
-                            onUpdateTuitionSettings({
-                              ...tuitionSettings,
-                              dayBasis: opt.id as TuitionDayBasis,
-                            })
-                          }
-                          className={`year-meter-toggle-btn ${tuitionSettings.dayBasis === opt.id ? 'active' : ''}`}
-                        >
-                          {opt.label}
-                        </button>
-                      ))}
-                    </div>
                   </div>
                 </div>
               )}

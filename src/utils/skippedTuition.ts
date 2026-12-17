@@ -1,5 +1,6 @@
 export type NguFacultyId = 'liberal' | 'management' | 'sports' | 'language' | 'rehab';
-export type TuitionDayBasis = 'calendar' | 'class_days';
+
+export const TUITION_BASIS_DAYS = 150;
 
 export interface NguFacultyPreset {
   id: NguFacultyId;
@@ -27,7 +28,6 @@ export interface SkippedClassEntry {
 
 export interface TuitionSettings {
   facultyId: NguFacultyId;
-  dayBasis: TuitionDayBasis;
 }
 
 const ENTRIES_STORAGE_PREFIX = 'nexgu-skipped-classes-v1:';
@@ -46,23 +46,12 @@ export function getFacultyPreset(facultyId: NguFacultyId): NguFacultyPreset {
   return NGU_FACULTY_PRESETS.find((f) => f.id === facultyId) || NGU_FACULTY_PRESETS[0];
 }
 
-export function getBasisDays(dayBasis: TuitionDayBasis, year = new Date().getFullYear()): number {
-  if (dayBasis === 'class_days') return 150;
-  const isLeap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
-  return isLeap ? 366 : 365;
+export function getDailyTuition(annualTuition: number): number {
+  return annualTuition / TUITION_BASIS_DAYS;
 }
 
-export function getDailyTuition(annualTuition: number, dayBasis: TuitionDayBasis, year = new Date().getFullYear()): number {
-  return annualTuition / getBasisDays(dayBasis, year);
-}
-
-export function getClassTuitionCost(
-  annualTuition: number,
-  dayBasis: TuitionDayBasis,
-  dayClassCount: number,
-  year = new Date().getFullYear()
-): number {
-  const daily = getDailyTuition(annualTuition, dayBasis, year);
+export function getClassTuitionCost(annualTuition: number, dayClassCount: number): number {
+  const daily = getDailyTuition(annualTuition);
   return Math.round(daily / Math.max(1, dayClassCount));
 }
 
@@ -103,16 +92,14 @@ export function loadTuitionSettings(loginId?: string, department?: string): Tuit
   const defaultFaculty = detectNguFacultyId(department);
   try {
     const raw = localStorage.getItem(`${SETTINGS_STORAGE_PREFIX}${loginId || 'default'}`);
-    if (!raw) return { facultyId: defaultFaculty, dayBasis: 'calendar' };
+    if (!raw) return { facultyId: defaultFaculty };
     const parsed = JSON.parse(raw) as Partial<TuitionSettings>;
     const validFaculty = NGU_FACULTY_PRESETS.some((f) => f.id === parsed.facultyId)
       ? (parsed.facultyId as NguFacultyId)
       : defaultFaculty;
-    const validBasis: TuitionDayBasis =
-      parsed.dayBasis === 'class_days' ? 'class_days' : 'calendar';
-    return { facultyId: validFaculty, dayBasis: validBasis };
+    return { facultyId: validFaculty };
   } catch {
-    return { facultyId: defaultFaculty, dayBasis: 'calendar' };
+    return { facultyId: defaultFaculty };
   }
 }
 

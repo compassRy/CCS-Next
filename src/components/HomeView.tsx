@@ -198,13 +198,8 @@ export function HomeView({
 
   const activeTuitionCost = useMemo(() => {
     const preset = getFacultyPreset(tuitionSettings?.facultyId || 'liberal');
-    return getClassTuitionCost(
-      preset.annualTuition,
-      tuitionSettings?.dayBasis || 'calendar',
-      activeDayClassCount,
-      activeDate.getFullYear()
-    );
-  }, [tuitionSettings, activeDayClassCount, activeDate]);
+    return getClassTuitionCost(preset.annualTuition, activeDayClassCount);
+  }, [tuitionSettings, activeDayClassCount]);
 
   const timetableTitle =
     timetableDayOffset === 0
